@@ -19,8 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        python: ["3.9", "3.13"]
+        include: # 3.9 is the oldest Python the hooks support
+          - {os: ubuntu-24.04, python: "3.9"} # ubuntu-latest no longer has it
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.9"}
+          - {os: macos-latest, python: "3.13"}
     steps:
       - uses: actions/checkout@v7
 
