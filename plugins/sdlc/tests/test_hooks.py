@@ -287,13 +287,12 @@ case "$1 $2" in
   "pr checks")
     if [[ " $* " == *" --json "* ]]; then [[ $FAKE_GH_MODE == fail ]] && echo 222; exit 0; fi
     case $FAKE_GH_MODE in
-      green|partheld) [[ " $* " == *" --watch "* ]] && exit 0; printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0 ;;
+      green|partheld) printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0 ;;
       fail) printf 'build\tfail\t1s\thttps://x/job/222\t\n'; exit 1 ;;
-      pending|slow) [[ " $* " == *" --watch "* ]] && sleep 30; printf 'build\tpending\t0\thttps://x/job/333\t\n'; exit 8 ;;
-      late)  # a second check registers after the first watch ended: pending until the second watch
-        n=$(cat "$FAKE_GH_STATE" 2>/dev/null || echo 0)
-        [[ " $* " == *" --watch "* ]] && { echo $((n + 1)) > "$FAKE_GH_STATE"; exit 0; }
-        (( n >= 2 )) && { printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0; }
+      pending|slow) printf 'build\tpending\t0\thttps://x/job/333\t\n'; exit 8 ;;
+      late)  # the first check passes, then a second one registers and stays pending for a few calls
+        n=$(cat "$FAKE_GH_STATE" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_GH_STATE"
+        (( n >= 4 )) && { printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0; }
         printf 'build\tpass\t1s\thttps://x/job/111\t\nreview\tpending\t0\thttps://x/job/444\t\n'; exit 8 ;;
       nochecks|held) echo "no checks reported on the 'b' branch" >&2; exit 1 ;;
       noauth) echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4 ;;

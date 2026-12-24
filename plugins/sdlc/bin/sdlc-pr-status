@@ -36,7 +36,7 @@ stop_if_held() {
 
 if [[ "${2:-}" != "--now" ]]; then
   start=$SECONDS
-  # Right after a push GitHub lists no checks yet, and `--watch` alone exits at once.
+  # Right after a push GitHub lists no checks yet.
   while :; do
     err=$(gh pr checks "$pr" 2>&1 >/dev/null)
     listed=$(gh pr checks "$pr" 2>/dev/null | grep -c $'\t')
@@ -53,21 +53,15 @@ if [[ "${2:-}" != "--now" ]]; then
     fi
     sleep "$poll"
   done
-  # `--watch` returns once the checks it saw are done; a workflow that registers later can still be pending then
-  # (exit 8 without --now). Watch again until nothing is pending or the budget is spent.
-  while :; do
-    left=$(( budget - (SECONDS - start) ))
-    (( left < 1 )) && left=1
-    timeout "$left" gh pr checks "$pr" --watch >/dev/null 2>&1
-    watched=$?
-    if (( watched != 124 )); then
-      gh pr checks "$pr" >/dev/null 2>&1
-      (( $? == 8 )) || break
-      (( SECONDS - start < budget )) && { sleep "$poll"; continue; }
+  # Ask again until nothing is pending (exit 8) or the budget is spent. Not `gh pr checks --watch`: it needs `timeout` for a
+  # limit, which macOS doesn't have, and it returns before a workflow that registers later is done.
+  while gh pr checks "$pr" >/dev/null 2>&1; (( $? == 8 )); do
+    if (( SECONDS - start >= budget )); then
+      echo "Timed out after ${budget}s; the checks so far:"
+      gh pr checks "$pr"
+      exit 2
     fi
-    echo "Timed out after ${budget}s; the checks so far:"
-    gh pr checks "$pr"
-    exit 2
+    sleep "$poll"
   done
 else
   err=$(gh pr checks "$pr" 2>&1 >/dev/null)  # not in a pipe: gh fails here, and pipefail would hide the match

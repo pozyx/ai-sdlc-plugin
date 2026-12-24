@@ -6,7 +6,7 @@ every stage in chat, guard hooks that keep Claude from doing damage by accident,
 `gh pr create` until a code review covers the branch, and a **retro** that improves the process from the evidence the
 work leaves behind.
 
-It is used and tried out in [a repo of its own](https://github.com/pozyx/AI-SDLC) with a small web app.
+It is used and tried out in [ai-sdlc-playground](https://github.com/pozyx/ai-sdlc-playground), a small web app.
 
 ## What's in it
 
