@@ -18,3 +18,9 @@ Format: `- <date>: <what happened or the idea> (<where: issue, PR, file>)`
   - nothing says that `commands.build` can be a validation or lint command when there is nothing to build
   - public repo: PRs from forks get no secrets, so the review check probably fails on every outside contribution (to check in GitHub's docs)
   - for the review workflow, step 9.2 doesn't say whether the template's first comment is copied; for the other two it says to leave it out
+  - the first PR's review check was red: the Claude app wasn't installed for this repo. Setup only mentions the app; it should have the user confirm it before the PR
+  - step 9.4 waits until the review check has run on the default branch, but that workflow runs only on PRs
+  - after the setup PR is merged in the same session, setup should go on with the ruleset by itself; a second run is only for people who merge later (pozyx)
+- 2026-12-24: `guard_bash.py` denies a command that only reads the installed plugin, e.g. a copy from it to a scratch folder, as a write into it (setup)
+- 2026-12-24: `sdlc-pr-status` ended at the first failed check while another was still pending (PR 1); check if that is meant
+- 2026-12-24: `.github/workflows/ci.yml`: on a PR, the skipped Mac job shows its name unfilled, `Python ${{ matrix.python }}`

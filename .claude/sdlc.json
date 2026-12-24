@@ -9,5 +9,5 @@
     "reviewFree": ["docs/"]
   },
   "stopTests": {"failureLines": "^FAIL|^Traceback|^\\w*Error: "},
-  "github": {"ciCheck": "ci", "reviewCheck": "claude-review"}
+  "github": {"rulesetId": 30427305, "ciCheck": "ci", "reviewCheck": "claude-review"}
 }
