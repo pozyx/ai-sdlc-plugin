@@ -46,7 +46,7 @@ By a new PR, never by rewriting `<default>`. It gets a code review, the checks a
 2. **Revert** on a branch `undo-<issue#>-<slug>` from an up-to-date `<default>`: `git revert -m 1 --no-commit <merge commit>` (without `-m 1` for a squashed or
    single commit). That also takes the item's own files out: bring them back with `git restore --source=HEAD --staged --worktree docs/work/<n>-<slug>`
    (the guard asks; say why), since they stay as history. The same for lines the item
-   added to `docs/process-log.md`.
+   added to `docs/process-log.md`, and for its migration (3). Commit right away, before anything is discussed: without a commit of its own, the branch isn't found by "continue".
 3. **Stored data:** a plain revert would only remove the migration from the code, while a database that already ran it stays changed. So keep that migration, and
    propose a **new one** that undoes it. Say which data can't be brought back, before anything is built.
 4. **Product docs** go back with the code: they say what the app does now.
