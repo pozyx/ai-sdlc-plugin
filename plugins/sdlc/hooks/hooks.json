@@ -4,22 +4,22 @@
     "SessionStart": [
       {
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/session_context.py\"", "timeout": 15},
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/unattended_context.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" session_context.py", "timeout": 15},
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" unattended_context.py", "timeout": 10}
         ]
       }
     ],
     "UserPromptSubmit": [
       {
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/phase_title.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" phase_title.py", "timeout": 10}
         ]
       }
     ],
     "SubagentStart": [
       {
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/subagent_context.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" subagent_context.py", "timeout": 10}
         ]
       }
     ],
@@ -27,22 +27,22 @@
       {
         "matcher": "Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/protect_paths.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" protect_paths.py", "timeout": 10, "onFailure": "block"}
         ]
       },
       {
         "matcher": "Bash",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"", "timeout": 10},
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/reviewer_git_only.py\"", "timeout": 10},
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/review_gate.py\"", "timeout": 30},
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/code_changes.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" guard_bash.py", "timeout": 10, "onFailure": "block"},
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" reviewer_git_only.py", "timeout": 10, "onFailure": "block"},
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" review_gate.py", "timeout": 30, "onFailure": "block"},
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" code_changes.py", "timeout": 10}
         ]
       },
       {
         "matcher": "Skill",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/phase_title.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" phase_title.py", "timeout": 10}
         ]
       }
     ],
@@ -50,25 +50,25 @@
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/format_on_edit.py\"", "timeout": 60, "statusMessage": "Formatting the edited file"}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" format_on_edit.py", "timeout": 60, "statusMessage": "Formatting the edited file"}
         ]
       },
       {
         "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/plugin_rules.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" plugin_rules.py", "timeout": 10}
         ]
       },
       {
         "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/code_changes.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" code_changes.py", "timeout": 10}
         ]
       },
       {
         "matcher": "Edit|Write|MultiEdit|Bash",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/phase_title.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" phase_title.py", "timeout": 10}
         ]
       }
     ],
@@ -76,7 +76,7 @@
       {
         "matcher": "Bash",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/code_changes.py\"", "timeout": 10}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" code_changes.py", "timeout": 10}
         ]
       }
     ],
@@ -84,14 +84,14 @@
       {
         "matcher": "^sdlc:code-reviewer$",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/review_record.py\"", "timeout": 15}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" review_record.py", "timeout": 15}
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/stop_tests.py\"", "timeout": 300, "statusMessage": "Checking the tests (Stop hook)"}
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" stop_tests.py", "timeout": 300, "statusMessage": "Checking the tests (Stop hook)"}
         ]
       }
     ]

@@ -17,7 +17,8 @@ given to you at the start; `<default>` below is that default branch.
 
 ## What to read
 
-1. The diff: `git diff <default>...HEAD` (plus `git diff` for uncommitted changes if the caller says so), and
+1. The diff: `git diff <default>...HEAD` (if the caller names a branch that isn't the one checked out here, put its name
+   for `HEAD` everywhere, and read its files with `git show <branch>:<path>`; plus `git diff` for uncommitted changes if the caller says so), and
    `git log --oneline <default>..HEAD`. Start with `git diff --stat <default>...HEAD` and read the diff of **every**
    changed file, tests and styles included. If the output is cut off, go file by file. Only generated files (the
    project's list) and images may be skipped.
@@ -60,5 +61,5 @@ Skip style nits a formatter would catch. Don't pad: "no findings" is a valid res
 - What you didn't check (e.g. UI only verifiable in a browser), and every changed file you didn't read. If that's more than
   generated files and images, start the report with "Incomplete review".
 - Last line, exactly: `Reviewed commit: <sha>`, with the full sha from `git rev-parse HEAD` run **before** you read the
-  diff. A hook records it, and `gh pr create` is held until a review covers the branch. Leave the line out of an
+  diff (`git rev-parse <branch>` for a branch checked out elsewhere). A hook records it, and `gh pr create` is held until a review covers the branch. Leave the line out of an
   incomplete review, and when the caller says it isn't a real review.

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Where a work item stands, worked out from its files: the phase indicator's single source of truth.
 
-The work item is the folder docs/work/<issue#>-<slug>/ named by an issue number in the branch (4-tags, feat/4-tags).
+The work item is the folder docs/work/<issue#>-<slug>/ named by the issue number that the branch's last part starts with
+(4-tags, feat/4-tags, claude/issue-4-20261224). A number further on is not one: step-3-done isn't item 3.
 Its phase is the first stage not done yet, or the last one done while the next stage's file doesn't exist yet:
 
   intent               intent.md missing or not approved
@@ -64,10 +65,9 @@ def branch(root: str) -> str:
 
 
 def work_items(root: str, branch_name: str) -> list[str]:
-    """The work-item folders an issue number in the branch's last segment names (4-tags -> docs/work/4-*)."""
-    found = []
-    for num in re.findall(r"(?<![a-z\d])(\d+)-", branch_name.split("/")[-1]):
-        found += sorted(glob.glob(os.path.join(root, "docs", "work", f"{num}-*")))
+    """The work-item folders named by the issue number the branch's last segment starts with (4-tags -> docs/work/4-*)."""
+    num = re.match(r"(?:issue-)?(\d+)-", branch_name.split("/")[-1])
+    found = sorted(glob.glob(os.path.join(root, "docs", "work", f"{num.group(1)}-*"))) if num else []
     return [f for f in found if os.path.isdir(f)]
 
 

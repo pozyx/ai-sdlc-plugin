@@ -103,7 +103,7 @@ terminal next refreshes it.
 
 ## Requirements
 
-- Claude Code with plugin support, `python3` (the hooks), `git`.
+- Claude Code 2.1.295 or newer, `python3` 3.9 or newer (the hooks), `git`.
 - For the PR stages: a GitHub repository and the GitHub CLI (`gh`), signed in.
 - A team (`github.requiredApprovals` 1 or more) needs someone other than the PR's author with write access to the
   repo: GitHub never counts the author's own approval.
@@ -134,7 +134,7 @@ Then run `/sdlc:setup` once in the project.
 ## The project profile `.claude/sdlc.json`
 
 The project's half of the process: the plugin reads it, `/sdlc:setup` writes it, and edits to it ask first (it controls
-the guards). Every key is optional. Example for a small Node.js web app:
+the guards). A checkout without the file, e.g. an older branch, uses the one on the default branch. Every key is optional. Example for a small Node.js web app:
 
 ```json
 {
@@ -163,21 +163,23 @@ the guards). Every key is optional. Example for a small Node.js web app:
 
 | Key | Meaning | Used by |
 |---|---|---|
-| `commands.build`, `commands.test` | The project's build and test commands | Stop hook (`test` only), `verify`, `test-writer`, setup (CI, allow rules) |
+| `commands.build`, `commands.test` | The project's build and test commands | Stop hook (`test`, unless `stopTests.command` is set), `verify`, `test-writer`, setup (CI, allow rules) |
 | `commands.format` | Formatters after an edit: `match` is a regex on the repo-relative path, `run` a command with `{file}`; keep it fast | `format_on_edit` |
 | `paths.code`, `paths.tests` | Folders (ending in `/`), files or globs (`**` crosses folders) | Stop hook (what counts as a code change), `verify`, `review-work`, agents |
 | `paths.generated` | Generated files reviewers and searches skip | `code-reviewer`, `codebase-explorer` |
 | `paths.reviewFree` | Changes that need no new review before the PR (default `["docs/"]`) | review gate, Stop hook, subagent context, `review-work` |
-| `sealedPaths` | Paths nobody opens, lists or names: every tool and shell command is denied | guards, session and subagent context, setup (deny rules) |
+| `sealedPaths` | Paths nobody opens, lists or names. Denied: every file tool and shell command that names one, and every search from above that would run into one ([what stays possible](#what-the-guards-dont-stop)) | guards, session and subagent context, setup (deny rules) |
 | `protectedPaths` | Paths whose edits ask first | guards |
+| `stopTests.command` | A quicker test command for the Stop hook, when `commands.test` takes long: the hook stops the tests after 280 seconds. `verify` always runs `commands.test` | Stop hook, setup |
 | `stopTests.failureLines` | A regex for the lines that say what broke; otherwise the last 40 lines | Stop hook |
 | `app.start`, `app.env`, `app.ports` | How `verify` starts a second instance: `{port}` from the range, `{dataDir}` a fresh scratch folder, so it runs on throwaway data | `verify` |
 | `github.rulesetId`, `github.ciCheck`, `github.reviewCheck` | The live ruleset and the names of the required checks | `rules/github.md`, `review-work`, setup |
 | `github.requiredApprovals` | How many people other than the author must approve a PR on GitHub (a number, 0 or more). 0 or missing: solo, the author approves the merge in chat. 1 or more: team, GitHub's Approve is the merge gate, and the ruleset requires the last push to be approved by someone else. Back to 0: setup removes this key and `github.reviewers` | setup (ruleset), `review-work` |
 | `github.reviewers` | Who is requested to review every PR, minus its author: GitHub logins, or `org/team` slugs (GitHub's team auto-assignment can then pick members). Empty or missing: `review-work` asks each time | `review-work`, setup |
 
-Without a profile the plugin still works, with less: no sealed paths, no tests on Stop, and the skills ask for the
-commands.
+**Without a profile, here or on the default branch, the project isn't set up,** and the plugin stays out of the way: no guards, no
+review gate, no process text. A new session only gets one line that points to `/sdlc:setup`. A profile that exists but can't be read
+does the opposite: the guards ask or block until it is fixed.
 
 ## Hooks
 
@@ -186,24 +188,30 @@ commands.
 | `session_context.py` | SessionStart | Prints the instructions, the sealed paths and where the work stands (branch, PR, work item and its phase) |
 | `unattended_context.py` | SessionStart | In an unattended run (`SDLC_UNATTENDED=1`) prints `unattended.md`; otherwise nothing |
 | `subagent_context.py` | SubagentStart | Subagents don't get the SessionStart text: gives every subagent the sealed paths, and the plugin's agents the project facts |
-| `protect_paths.py` | PreToolUse on the file tools | Denies sealed paths (reading too) and edits of installed plugin copies; asks before edits of workflows, the profile, `bin/` scripts, protected paths. Fails closed |
-| `guard_bash.py` | PreToolUse on Bash | Denies `rm -rf`, force push, `reset --hard` in any spelling or chain, and shell access to sealed paths; asks before shell writes to protected paths |
+| `protect_paths.py` | PreToolUse on the file tools | Denies sealed paths (reading too) and edits of installed plugin copies; asks before edits of workflows, the profile, `bin/` scripts, protected paths; denies a search from above a sealed path |
+| `guard_bash.py` | PreToolUse on Bash | Denies `rm -rf`, `git push --force` and `--mirror` (not `--force-with-lease`), `git reset --hard`, and shell access to sealed paths; asks before `git clean -f`, before throwing away all changes, and before shell writes to protected paths. It knows the ordinary spellings, also in chains, loops and `bash -c`, not every possible one |
 | `reviewer_git_only.py` | PreToolUse on Bash | For `sdlc:code-reviewer` only: one read-only git command at a time |
 | `review_gate.py` | PreToolUse on Bash | Denies `gh pr create` until a `sdlc:code-reviewer` review covers the branch's changes outside the review-free paths; a branch that only changes those needs none |
-| `review_record.py` | SubagentStop on `sdlc:code-reviewer` | Records the commit the review saw (`Reviewed commit:` line), for the gate |
+| `review_record.py` | SubagentStop on `sdlc:code-reviewer` | Records the commit the review saw (`Reviewed commit:` line) for the branches that contain it, also when the branch is checked out in another folder |
 | `format_on_edit.py` | PostToolUse on edits | Runs the profile's formatter; tells Claude to re-read a file it changed |
 | `plugin_rules.py` | PostToolUse on file tools | Adds a rule from `rules/` the first time a conversation touches a matching file |
 | `phase_title.py` | UserPromptSubmit; PreToolUse on Skill; PostToolUse on work-item edits and every Bash command | Keeps the work item's phase for the session (`[build] #37 due-date-filter`), which the status line shows; in the desktop app, asks Claude to set the session title to it when it changes |
 | `code_changes.py` | PreToolUse, PostToolUse and PostToolUseFailure on Bash; PostToolUse on edits | Notes which session changed code, for the Stop hook |
-| `stop_tests.py` | Stop | Runs the tests when this session changed code since the last green run; a red run blocks the end of the turn. Another session in the same folder isn't held for it |
+| `stop_tests.py` | Stop | Runs the tests when this session changed code since the last green run; a red run blocks the end of the turn. Tests that take over 280 seconds are stopped, and it says that nothing was checked. Another session in the same folder isn't held for it |
 
-The guards catch forgetting, not malice: a determined command (variables, `eval`, `gh api`) gets past them. Each hook's
-docstring lists its known holes.
+**When a guard can't run** (no `python3`, one older than 3.9, a crash, a time-out), the call is blocked or asked about, not let
+through. That needs Claude Code 2.1.295 or newer; an older one lets the call through after a crash or a time-out.
+
+### What the guards don't stop
+
+They catch forgetting, not malice: `eval`, a script or `gh api` gets past them. For sealed paths, these stay possible: a program that
+reads a whole folder by itself (`tar`, `cp -r`, a test run), and git commands that print old content (`git log -p`, `git show`,
+`git diff`). Keep what must never leak out of the repo. Each hook's docstring lists its known holes.
 
 ## Known limits
 
 - claude.ai's plugin directory refuses a plugin with files in `bin/` (Claude Code loads it). Publishing there would
-  mean moving the two scripts into the skill folders and running them by path, which asks for permission outside the
+  mean moving the three scripts into the skill folders and running them by path, which asks for permission outside the
   skills.
 - Plugin agents ignore hooks in their own frontmatter, so the reviewer's limit is a plugin hook that checks
   `agent_type`.

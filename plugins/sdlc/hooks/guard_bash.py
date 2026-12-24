@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 """PreToolUse hook: guard Bash commands.
 
-Covers what prefix-based permission rules (`Bash(rm -rf *)`) miss: other spellings (`rm -fr`, `rm -r -f`), dangerous
-commands inside a chain (`cd x && git reset --hard`), and shell access to paths that the file-tool guard
-(protect_paths.py) can't see:
-  - sealed paths (profile `sealedPaths`): a command that names one is denied, reading or leaving it out included;
+Covers what prefix-based permission rules (`Bash(rm -rf *)`) miss: other spellings (`rm -fr`, `/bin/rm -r -f`,
+`git -C dir push --force`), dangerous commands inside a chain, a loop or an `if` (`cd x && git reset --hard`), and shell
+access to paths that the file-tool guard (protect_paths.py) can't see:
+  - sealed paths (profile `sealedPaths`): a command that names one is denied, reading or leaving it out included, and so
+    is a search from above that would run into one (`grep -r x .`, `find docs`, `cat docs/*`);
   - an installed copy of a plugin or a cloned marketplace: writes are denied (the next update replaces them);
   - workflow files, the project profile, the plugin's bin/ scripts and the profile's `protectedPaths`: writes ask.
 
-This is a guardrail against accidents, not a sandbox: string checks can be bypassed on purpose (variables, eval,
-base64). It answers with JSON on stdout, like protect_paths. A profile it can't read makes every command ask.
+In a project that isn't set up (no profile) it does nothing.
+
+This is a guardrail against accidents, not a sandbox: string checks can be bypassed on purpose (eval, base64, a script).
+Known holes for sealed paths: a program that reads a whole folder by itself (`tar`, `cp -r`, a test run), and git
+commands that print old content (`git log -p`, `git show`, `git diff`). It answers with JSON on stdout, like
+protect_paths. A profile it can't read makes every command ask.
 """
 from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
-import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -28,6 +33,10 @@ DENY, ASK = "deny", "ask"
 
 SEPARATORS = {";", ";;", "&", "&&", "|", "||", "|&", "(", ")"}
 QUOTED_HEREDOC = re.compile(r"<<-?\s*(['\"])(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
+REDIRECTED = "<redirect>"  # stands for the command in a segment that only holds a redirection's file
+# An unquoted * ? [ is marked while parsing: only those expand to file names.
+MARKS = {"*": "\ue000", "?": "\ue001", "[": "\ue002"}
+UNMARK = str.maketrans({mark: char for char, mark in MARKS.items()})
 
 
 def strip_quoted_heredocs(command: str) -> str:
@@ -41,28 +50,88 @@ def substitutions(text: str) -> list[str]:
     return re.findall(r"\$\(([^()]*)\)", unquoted) + re.findall(r"`([^`]*)`", unquoted)
 
 
-def segments(command: str) -> list[list[str]]:
-    """Split a command line into simple commands, respecting quotes, each as a token list."""
-    result = []
-    for line in command.split("\n"):
-        lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        try:
-            tokens = list(lexer)
-        except ValueError:  # unbalanced quotes: fall back to a whitespace split
-            tokens = line.split()
-        current = []
-        for t in tokens:
-            if t in SEPARATORS:
-                if current:
-                    result.append(current)
-                current = []
+def parse(text: str) -> list[list[str]]:
+    """Split a script into simple commands, each a list of words, as bash does: quotes, escapes, comments, line
+    continuations. A redirection's file becomes a segment of its own. ValueError on an unclosed quote."""
+    result, current, word, redirect, i = [], [], None, False, 0
+
+    def end_word() -> None:
+        nonlocal word, redirect
+        if word is not None:
+            if redirect:
+                result.append([REDIRECTED, word])
             else:
-                current.append(t)
+                current.append(word)
+            word, redirect = None, False
+
+    def end_command() -> None:
+        nonlocal current, redirect
+        end_word()
+        redirect = False
         if current:
             result.append(current)
+        current = []
+
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            if text[i + 1:i + 2] != "\n":  # backslash-newline continues the line
+                word = (word or "") + text[i + 1:i + 2]
+            i += 2
+        elif c == "'":
+            end = text.index("'", i + 1)
+            word = (word or "") + text[i + 1:end]
+            i = end + 1
+        elif c == '"':
+            word, i = word or "", i + 1
+            while text[i:i + 1] != '"':
+                if i >= len(text):
+                    raise ValueError("unclosed quote")
+                if text[i] == "\\" and text[i + 1:i + 2] in ('"', "\\", "$", "`", "\n"):
+                    i += 1
+                    word += "" if text[i] == "\n" else text[i]
+                else:
+                    word += text[i]
+                i += 1
+            i += 1
+        elif c == "#" and word is None:
+            while i < len(text) and text[i] != "\n":
+                i += 1
+        elif c in "<>" or (c == "&" and text[i + 1:i + 2] == ">"):
+            if word is not None and word.isdigit():  # 2> file
+                word = None
+            end_word()
+            while text[i:i + 1] and text[i] in "<>&|":
+                i += 1
+            redirect = True
+        elif c in ";&|()\n":
+            end_command()
+            i += 1
+        elif c.isspace():
+            end_word()
+            i += 1
+        else:
+            word = (word or "") + MARKS.get(c, c)
+            i += 1
+    end_command()
+    return result
+
+
+def segments(command: str, marked: bool = False) -> list[list[str]]:
+    """The simple commands in a script, those in $(...) and `...` included. marked: keep the marks of unquoted globs."""
+    try:
+        result = parse(command)
+    except ValueError:  # an unclosed quote: line by line, and by whitespace where that fails too
+        result = []
+        for line in command.split("\n"):
+            try:
+                result.extend(parse(line))
+            except ValueError:
+                result.extend(filter(None, (part.split() for part in re.split(r"[;&|()]+", line))))
+    if not marked:
+        result = [[t.translate(UNMARK) for t in tokens] for tokens in result]
     for inner in substitutions(command):
-        result.extend(segments(inner))
+        result.extend(segments(inner, marked))
     return result
 
 
@@ -77,8 +146,15 @@ def flags(tokens: list[str]) -> tuple[set[str], set[str]]:
     return short, long_
 
 
+def program(tokens: list[str]) -> str:
+    """The command's name without its folder: /bin/rm is rm."""
+    return tokens[0].rsplit("/", 1)[-1]
+
+
 def check_segment(tokens: list[str]):
-    cmd, args = tokens[0], tokens[1:]
+    cmd, args = program(tokens), tokens[1:]
+    if cmd == "git":
+        args = git_args(args)
     short, long_ = flags(args)
     sub = args[0] if args else ""
 
@@ -88,11 +164,11 @@ def check_segment(tokens: list[str]):
         if recursive and force:
             return DENY, "Recursive force delete. If it's really needed, the user runs it themselves."
     if cmd == "git" and sub == "push":
-        if "force" in long_ or "f" in short or any(a.startswith("+") for a in args[1:]):
-            return DENY, "Force push rewrites shared history. Push a new commit instead."
+        if {"force", "mirror"} & long_ or "f" in short or any(a.startswith("+") for a in args[1:]):
+            return DENY, "Force push (or --mirror) rewrites shared history. Push a new commit instead."
     if cmd == "git" and sub == "reset" and "hard" in long_:
         return DENY, "git reset --hard throws away uncommitted work."
-    if cmd == "git" and sub == "clean" and "f" in short:
+    if cmd == "git" and sub == "clean" and ("f" in short or "force" in long_):
         return ASK, "git clean -f deletes untracked files (uncommitted notes, new files)."
     if cmd == "git" and sub in ("checkout", "restore") and "." in args[1:]:
         return ASK, "This discards all unstaged changes in the working tree."
@@ -108,25 +184,30 @@ HARMLESS_TARGETS = {"/dev/null", "/dev/stdout", "/dev/stderr"}
 # Commands that change the files they name (cp and install only change the last one, unless -t says otherwise).
 WRITERS = {"tee", "mv", "rm", "truncate", "chmod", "ln", "touch", "mkdir", "rmdir"}
 # Commands that run the command after them: `sudo rm x` is `rm x`. Value = options that take an argument.
-WRAPPERS = {"sudo": {"u", "g"}, "env": {"u"}, "nohup": set(), "time": set(), "command": set(), "nice": {"n"},
+WRAPPERS = {"sudo": {"u", "g"}, "doas": {"u"}, "env": {"u"}, "nohup": set(), "time": set(), "command": set(),
+            "builtin": set(), "nice": {"n"}, "stdbuf": {"i", "o", "e"}, "setsid": set(),
             "xargs": {"I", "n", "d", "L", "P", "s", "a", "E"}, "timeout": {"s", "k"}, "exec": set()}
+# Words of the shell itself that a command can follow: `then rm x` is `rm x`.
+KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}"}
 SHELLS = {"bash", "sh", "zsh", "dash"}
+ASSIGNMENT = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.S)
+FIND_RUNS = {"-exec", "-execdir", "-ok", "-okdir"}
 
 
 def unwrap(tokens: list[str]) -> list[str]:
-    """Drop `VAR=x` prefixes and wrappers (sudo, env, xargs, ...), so the real command comes first.
+    """Drop shell keywords, `VAR=x` prefixes and wrappers (sudo, env, xargs, ...), so the real command comes first.
 
     After xargs, the real command also gets the files it reads from its input: they are unknown here,
     so they are added as `$XARGS`, which the checks treat like any variable."""
     i, extra = 0, []
     while i < len(tokens):
-        t = tokens[i]
-        if re.match(r"^[A-Za-z_]\w*=", t):
+        t = tokens[i].rsplit("/", 1)[-1]
+        if tokens[i] in KEYWORDS or ASSIGNMENT.match(tokens[i]):
             i += 1
         elif t in WRAPPERS:
             takes = WRAPPERS[t]
             i += 1
-            while i < len(tokens) and (tokens[i].startswith("-") or re.match(r"^[A-Za-z_]\w*=", tokens[i])):
+            while i < len(tokens) and (tokens[i].startswith("-") or ASSIGNMENT.match(tokens[i])):
                 i += 2 if tokens[i].lstrip("-")[:1] in takes and len(tokens[i]) == 2 else 1
             if t == "timeout" and i < len(tokens):
                 i += 1  # the duration
@@ -137,16 +218,44 @@ def unwrap(tokens: list[str]) -> list[str]:
     return tokens[i:] + extra if i < len(tokens) else []
 
 
-def expand(command: str) -> list[list[str]]:
-    """segments(), with wrappers dropped and the script of `bash -c '...'` checked as commands too."""
+def find_starts(args: list[str]) -> list[str]:
+    """The folders a find command starts from."""
+    while args and args[0] in ("-H", "-L", "-P"):
+        args = args[1:]
+    starts = []
+    for a in args:
+        if a.startswith(("-", "(", "!")):
+            break
+        starts.append(a)
+    return starts or ["."]
+
+
+def expand(command: str, marked: bool = False) -> list[list[str]]:
+    """segments(), with wrappers dropped, and what `bash -c '...'` and `find -exec ...` run checked as commands too."""
     result = []
-    for tokens in segments(command):
-        tokens = unwrap(tokens)
-        if not tokens:
-            continue
-        result.append(tokens)
-        if tokens[0] in SHELLS and "-c" in tokens[1:-1]:
-            result.extend(expand(tokens[tokens.index("-c") + 1]))
+    for tokens in segments(command, marked):
+        result.extend(_inner(unwrap(tokens), marked))
+    return result
+
+
+def _inner(tokens: list[str], marked: bool) -> list[list[str]]:
+    if not tokens:
+        return []
+    result = [tokens]
+    if program(tokens) in SHELLS:
+        for i, t in enumerate(tokens[1:-1], 1):
+            if re.match(r"^-[a-z]*c$", t):  # -c, -lc
+                result.extend(expand(tokens[i + 1].translate(UNMARK), marked))
+                break
+    elif program(tokens) == "find":
+        for i, t in enumerate(tokens):
+            if t in FIND_RUNS:
+                run = []
+                for a in tokens[i + 1:]:
+                    if a in (";", "+"):
+                        break
+                    run += find_starts(tokens[1:]) if a == "{}" else [a]
+                result.extend(_inner(unwrap(run), marked))
     return result
 
 
@@ -154,31 +263,77 @@ def git_args(args: list[str]) -> list[str]:
     """git's arguments without its global options (`git -C dir checkout ...` is a checkout)."""
     i = 0
     while i < len(args) and args[i].startswith("-"):
-        i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
+        i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
     return args[i:]
 
 
-def writes_to(command: str, names: list[str]) -> bool:
-    """True when the command may write to a path containing one of the names; reading them is fine."""
+def variables(command: str) -> dict[str, str]:
+    """The shell variables whose value the command itself makes plain (`S=/tmp/x; ...`), and $HOME and $TMPDIR."""
+    found: dict[str, str | None] = {k: os.environ[k] for k in ("HOME", "TMPDIR") if os.environ.get(k)}
+    own = set()
+    for tokens in segments(command):
+        for t in tokens[1:] if tokens[0] in ("export", "local", "readonly", "declare") else tokens:
+            match = ASSIGNMENT.match(t)
+            if not match:
+                if tokens[0] not in ("export", "local", "readonly", "declare"):
+                    break
+                continue
+            name, text = match.group(1), resolve(match.group(2), {k: v for k, v in found.items() if v is not None})
+            # Set twice, or from something unknown: no telling which value counts where.
+            found[name] = None if name in own or "$" in text or "`" in text else text
+            own.add(name)
+    return {k: v for k, v in found.items() if v is not None}
+
+
+def resolve(text: str, known: dict[str, str]) -> str:
+    return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: known.get(m.group(1) or m.group(2), m.group(0)), text)
+
+
+def names(text: str, name: str) -> bool:
+    """Does the text hold this path, as whole path segments? A name ending in - or / may go on."""
+    after = "" if name.endswith(("-", "/")) else r"(?![\w-]|\.\w)"
+    return re.search(r"(?<![\w.-])" + re.escape(name) + after, text) is not None
+
+
+def folders(parsed: list[list[str]], cwd: str | None, known: dict[str, str]) -> list[str]:
+    """Where a relative path in the command may count from: the session's folder and each folder it cd's into."""
+    here = (cwd or "").rstrip("/")
+    found = [here] if here else []
+    for tokens in parsed:
+        if tokens[0] == "cd" and len(tokens) > 1:
+            to = resolve(tokens[1], known)
+            here = to if to.startswith(("/", "~")) or not here else f"{here}/{to}"
+            found.append(here)
+    return found
+
+
+def writes_to(command: str, targets: list[str], cwd: str | None = None) -> str | None:
+    """"yes" when the command writes to a path containing one of the names, "maybe" when it names one and writes to a
+    place that can't be told (an unknown variable), else None: reading them is fine."""
     def named(text: str) -> bool:
-        return any(n in text for n in names)
+        return any(names(text, n) for n in targets)
 
-    parsed = expand(command)
-    # Folders the command cd's into: a relative target is checked as if joined to each of them.
-    dirs = [t[1].rstrip("/") + "/" for t in parsed if t[0] == "cd" and len(t) > 1]
-    inside = any(named(d) for d in dirs)
-    named_somewhere = named(command) or inside
+    parsed, known = expand(command), variables(command)
+    dirs = folders(parsed, cwd, known)
+    named_somewhere = named(command) or any(named(d + "/") for d in dirs)
+    found = set()
 
-    def hits(target: str) -> bool:
-        if "$" in target or "`" in target:  # a variable: can't tell where it points, so ask if a name is in the line
-            return named_somewhere
-        return inside or named(target) or (not target.startswith("/") and any(named(d + target) for d in dirs))
+    def look(target: str, dirs: list[str]) -> None:
+        target = resolve(re.sub(r"^-t(?=.)", "", target), known)
+        if "$" in target or "`" in target:
+            if named(target):
+                found.add("yes")
+            elif named_somewhere:
+                found.add("maybe")
+        elif named(target) or (not target.startswith(("/", "~"))
+                               and any(named(posixpath.normpath(f"{d}/{target}")) for d in dirs)):
+            found.add("yes")
 
     for _, target in REDIRECT.findall(command):
-        if target not in HARMLESS_TARGETS and hits(target):
-            return True
-    for tokens in parsed:
-        cmd, args = tokens[0], tokens[1:]
+        if target not in HARMLESS_TARGETS:
+            look(target, dirs)
+    for i, tokens in enumerate(parsed):
+        cmd, args = program(tokens), tokens[1:]
         if cmd == "git":
             args = git_args(args)
             cmd, args = (f"git {args[0]}", args[1:]) if args else ("git", [])
@@ -187,35 +342,104 @@ def writes_to(command: str, names: list[str]) -> bool:
         elif cmd in ("cp", "install", "rsync") and args:
             target_dir = any(a.startswith("-t") or a.startswith("--target-directory") for a in args)
             named_args = args if target_dir else args[-1:]
-        elif cmd == "find" and set(args) & {"-delete", "-exec", "-execdir", "-ok", "-okdir"}:
-            named_args = args
+        elif cmd == "find" and "-delete" in args:
+            named_args = find_starts(args)
         elif cmd in ("git checkout", "git restore", "git rm", "git mv"):
             named_args = args
         else:
             continue
-        if any(hits(a) for a in named_args):
-            return True
-    return False
+        so_far = folders(parsed[:i], cwd, known)  # a later cd doesn't count, an earlier one may (it can be in a subshell)
+        for a in named_args:
+            look(a, so_far)
+    return "yes" if "yes" in found else "maybe" if found else None
+
+
+GREPS = {"grep", "egrep", "fgrep", "zgrep"}
+SEARCHERS = {"rg", "ag", "ack", "fd", "fdfind"}  # recursive on their own; the first argument is the pattern
+TAKES_VALUE = set("ABCDdefgjmtTE")  # options of the search commands that take the next word
+LONG_VALUE = {"--type", "--glob", "--regexp", "--file", "--max-count", "--context", "--extension", "--exclude"}
+
+
+def searched(tokens: list[str]) -> tuple[list[str], int | None] | None:
+    """(folders, depth) that a command searches or lists with everything below them, None when it isn't such a command."""
+    cmd, args = program(tokens), tokens[1:]
+    if cmd == "git":
+        args = git_args(args)
+        cmd, args = (f"git {args[0]}", args[1:]) if args else ("git", [])
+    short, long_ = flags(args)
+    if cmd == "find":
+        depth = args[args.index("-maxdepth") + 1:][:1] if "-maxdepth" in args else []
+        return find_starts(args), int(depth[0]) if depth and depth[0].isdigit() else None
+    if cmd == "tree":
+        depth = args[args.index("-L") + 1:][:1] if "-L" in args else []
+        rest = [a for i, a in enumerate(args) if not a.startswith("-") and args[i - 1:i] not in (["-L"], ["-I"], ["-P"])]
+        return rest or ["."], int(depth[0]) if depth and depth[0].isdigit() else None
+    if cmd == "ls":
+        return ([a for a in args if not a.startswith("-")] or ["."], None) if "R" in short or "recursive" in long_ else None
+    if not (cmd in SEARCHERS or cmd == "git grep"
+            or (cmd in GREPS and ({"r", "R"} & short or {"recursive", "dereference-recursive"} & long_))):
+        return None
+    rest, skip, pattern_given = [], False, False
+    for a in args:
+        if skip:
+            skip = False
+        elif a.startswith("-") and len(a) > 1:
+            pattern_given |= a in ("-e", "-f", "--files") or a.startswith(("--regexp", "--file"))
+            skip = a in LONG_VALUE or (not a.startswith("--") and a[-1] in TAKES_VALUE)
+        else:
+            rest.append(a)
+    return (rest if pattern_given else rest[1:]) or ["."], None
+
+
+def runs_into_sealed(command: str, sealed: list[str], cwd: str, root: str) -> str | None:
+    """The sealed path that a search from above, or an unquoted glob, would reach without naming it."""
+    known, here = variables(command), cwd
+
+    def full(path: str) -> str:
+        return os.path.normpath(os.path.join(here, os.path.expanduser(resolve(path, known))))
+
+    for tokens in expand(command, marked=True):
+        if tokens[0] == "cd" and len(tokens) > 1:
+            here = full(tokens[1].translate(UNMARK))
+            continue
+        for t in tokens[1:]:
+            if any(mark in t for mark in MARKS.values()):
+                hit = cfg.sealed_by_glob(full(t).translate(UNMARK), root, sealed)
+                if hit:
+                    return hit
+        search = searched([t.translate(UNMARK) for t in tokens])
+        for folder in search[0] if search else []:
+            # A glob in the folder's own path (`grep -r x d*`): from the part before it.
+            fixed = re.split(r"[*?\[]", folder, maxsplit=1)
+            start = full(folder) if len(fixed) == 1 else full(fixed[0].rpartition("/")[0] or ".")
+            hit = cfg.sealed_below(start, root, sealed, search[1])
+            if hit:
+                return hit
+    return None
 
 
 def installed_copy_names() -> list[str]:
     names = list(cfg.INSTALLED_COPY_TEXT)
     if os.environ.get("CLAUDE_CONFIG_DIR"):
-        names += [os.path.join(cfg.config_dir(), "plugins", sub) + "/" for sub in ("cache", "marketplaces")]
+        names += [os.path.join(cfg.config_dir(), "plugins", sub) for sub in ("cache", "marketplaces")]
     return names
 
 
 def own_bin_names() -> list[str]:
     """The plugin's bin/ folder by its path in the repo, when the plugin runs from a checkout of its source
-    (`plugins/sdlc/bin`, the same in every worktree): catches writes aimed at the folder (`cp -t`, `find -exec`)."""
+    (`plugins/sdlc/bin`, the same in every worktree): catches writes aimed at the folder (`cp -t`, `find -exec`).
+    With the plugin at the repo's root that would be just `bin`, any project's folder name, so then the full path."""
     root = cfg.git(cfg.PLUGIN_ROOT, "rev-parse", "--show-toplevel")
     if not root:
         return []
     rel = os.path.relpath(os.path.join(cfg.PLUGIN_ROOT, "bin"), root).replace(os.sep, "/")
-    return [] if rel.startswith("..") else [rel]
+    if rel.startswith(".."):
+        return []
+    return [rel] if "/" in rel else [os.path.join(root, rel)]
 
 
-def check(command: str, sealed: list[str] | None = None, protected: list[str] | None = None):
+def check(command: str, sealed: list[str] | None = None, protected: list[str] | None = None, cwd: str = "",
+          root: str = ""):
     command = strip_quoted_heredocs(command)
     # Sealed paths come first: a command that also writes elsewhere must still be denied, not just asked about.
     # Checked on the whole string (redirections) and on the parsed words: bash joins quoted pieces ('.sea''led').
@@ -224,10 +448,19 @@ def check(command: str, sealed: list[str] | None = None, protected: list[str] | 
         if cfg.segment_named(command, path) or any(cfg.segment_named(t, path) for t in words):
             return DENY, (f"{path} is sealed (sealedPaths in {cfg.PROFILE}): no shell access to it, not even to leave "
                           "it out. To search around it, name the folders to search instead.")
-    if writes_to(command, installed_copy_names()):
+    if sealed and root:
+        path = runs_into_sealed(command, sealed, cwd or root, root)
+        if path:
+            return DENY, (f"this would run into {path}, which is sealed (sealedPaths in {cfg.PROFILE}). Name the folders "
+                          "or files to look at instead, without that one and without a wildcard that takes it in.")
+    into_copy = writes_to(command, installed_copy_names(), cwd)
+    if into_copy == "yes":
         return DENY, ("This writes into an installed copy of a plugin, which its next update replaces. Change the "
                       "plugin's source instead.")
-    if writes_to(command, ALWAYS_PROTECTED + own_bin_names() + (protected or [])):
+    if into_copy:
+        return ASK, ("This names an installed copy of a plugin and writes to a place the guard can't tell (a variable). "
+                     "Reading the copy is fine; a write into it is lost at the next update.")
+    if writes_to(command, ALWAYS_PROTECTED + own_bin_names() + (protected or []), cwd):
         return ASK, ("Shell write to a protected path: workflow files run with repo secrets on GitHub, the project "
                      f"profile ({cfg.PROFILE}) sets these guards, the plugin's bin/ scripts run without a permission "
                      "prompt, and the profile's protectedPaths are the project's own.")
@@ -241,9 +474,11 @@ def check(command: str, sealed: list[str] | None = None, protected: list[str] | 
 def main() -> int:
     try:
         event = json.load(sys.stdin)
-        profile = cfg.load(worktree.work_root(event))
-        hit = check(event.get("tool_input", {}).get("command", ""), cfg.sealed_paths(profile),
-                    cfg.protected_paths(profile))
+        command = event.get("tool_input", {}).get("command", "")
+        root = worktree.work_root(event)
+        profile = cfg.find(root)
+        hit = None if profile is None else check(command, cfg.sealed_paths(profile), cfg.protected_paths(profile),
+                                                 os.path.realpath(event.get("cwd") or root), root)
     except cfg.ProfileError as exc:
         hit = ASK, f"{exc}. Sealed and protected paths can't be checked until it is fixed."
     except Exception as exc:  # fail closed: a guard that can't check denies

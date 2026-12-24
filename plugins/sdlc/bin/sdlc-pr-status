@@ -53,9 +53,10 @@ if [[ "${2:-}" != "--now" ]]; then
     fi
     sleep "$poll"
   done
-  # Ask again until nothing is pending (exit 8) or the budget is spent. Not `gh pr checks --watch`: it needs `timeout` for a
-  # limit, which macOS doesn't have, and it returns before a workflow that registers later is done.
-  while gh pr checks "$pr" >/dev/null 2>&1; (( $? == 8 )); do
+  # Ask again until nothing is pending or the budget is spent. By the list, not gh's exit code: that is 1 as soon as one
+  # check failed, also with others still running. Not `gh pr checks --watch`: it needs `timeout` for a limit, which macOS
+  # doesn't have, and it returns before a workflow that registers later is done.
+  while (( $(gh pr checks "$pr" 2>/dev/null | cut -f2 | grep -cx pending) > 0 )); do
     if (( SECONDS - start >= budget )); then
       echo "Timed out after ${budget}s; the checks so far:"
       gh pr checks "$pr"

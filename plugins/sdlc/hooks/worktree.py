@@ -12,7 +12,8 @@ import subprocess
 
 def _git(cwd: str, *args: str) -> str | None:
     try:
-        r = subprocess.run(["git", "rev-parse", *args], cwd=cwd, capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["git", "rev-parse", *args], cwd=cwd, capture_output=True, encoding="utf-8",
+                           errors="surrogateescape", timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout.strip() if r.returncode == 0 else None

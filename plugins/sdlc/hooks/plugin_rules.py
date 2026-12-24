@@ -96,7 +96,7 @@ def inject(event: dict) -> int:
         return 0
     root, target = locate(event, path)
     rel = os.path.relpath(target, root).replace(os.sep, "/")
-    if rel.startswith(".."):
+    if rel.startswith("..") or not cfg.set_up(root):
         return 0
     matching = [(name, body) for name, globs, body in rules() if cfg.matches(rel, globs)]
     if not matching:

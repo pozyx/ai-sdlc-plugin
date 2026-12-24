@@ -82,6 +82,11 @@ def _before(session: str, root: str) -> list[tuple[str, str]]:
     return found
 
 
+def has_tests(root: str) -> bool:
+    profile = cfg.load(root)
+    return bool(cfg.text(profile, "stopTests", "command") or cfg.text(profile, "commands", "test"))
+
+
 def fingerprint(root: str) -> str:
     """Size and time of every file that counts as code: cheap enough to take around each command."""
     h = hashlib.sha256()
@@ -136,7 +141,7 @@ def notice(event: dict) -> None:
             _write(_mark(session, root), {"root": root})
         return
     root = work_root(event)
-    if os.path.exists(_mark(session, root)) or not cfg.text(cfg.load(root), "commands", "test"):
+    if os.path.exists(_mark(session, root)) or not has_tests(root):
         return  # already marked, or no tests to hold it for
     before = _file(session, "before", event.get("tool_use_id") or "none")
     if event.get("hook_event_name") == "PreToolUse":
