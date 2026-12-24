@@ -85,7 +85,7 @@ Never edit the installed copy: the next update replaces it, and a hook denies it
 
 **In every case:**
 - **The project gets the change now,** where its own files can hold it: a line in its CLAUDE.md or `.claude/rules/` (they add to the plugin's text and win where they
-  differ), a setting in its profile. Hooks can't be changed that way. Note next to such a line that it can go once the plugin has the change.
+  differ, except on the merge approval and sealed paths), a setting in its profile. Hooks can't be changed that way. Note next to such a line that it can go once the plugin has the change.
 - **Nothing about the project leaves it.** Most plugin repositories are public. Describe what happened in general words, with an invented example: no names of people,
   companies or the project, no code, paths, issue texts or links from it. Show the user the exact text before it is sent.
 

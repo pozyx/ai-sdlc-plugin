@@ -243,7 +243,8 @@ reads a whole folder by itself (`tar`, `cp -r`, a test run), and git commands th
 
 **Without changing the plugin:** the project's `CLAUDE.md` and `.claude/rules/` add to the plugin's instructions and win where they differ, for example "commit
 messages are in German" or "no `docs/user-guide.md` here". Commands, folders, guarded paths and approvals are set in the
-[profile](#the-project-profile-claudesdlcjson). A rule can't change the hooks: what they
+[profile](#the-project-profile-claudesdlcjson). Two things a project's text
+can't change: every merge needs its approval, and the rule on sealed paths can't be loosened. Everything else can, the approvals of the other stages included. A rule can't change the hooks: what they
 guard and run is set in the profile, and nothing else about them.
 
 **Your own version:** for other stages, skills or hooks, fork the repository and install your fork instead:
