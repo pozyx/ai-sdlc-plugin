@@ -4,12 +4,12 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch: # by hand, e.g. to run the Mac jobs on a branch before its merge
+  workflow_dispatch: # by hand, e.g. to run the Mac job on a branch before its merge
 
 permissions:
   contents: read
 
-# A newer push to a PR cancels its older run. On main every merge keeps its own run, Mac jobs included.
+# A newer push to a PR cancels its older run. On main every merge keeps its own run, Mac job included.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -54,24 +54,32 @@ jobs:
         run: python3 plugins/sdlc/tests/test_hooks.py
 
   # On a PR only when it brings a new version, since its merge is the release. A Mac machine can take very long to come, and GitHub
-  # cancels a job that waits too long (seen after about 15 minutes): run the failed jobs again.
+  # cancels a job that waits too long (seen after about 15 minutes): run it again. So one job, and one Mac, for both Python versions:
+  # the second runs also when the first failed, and either failure fails the job.
   hook-tests-mac:
     needs: version
     if: github.event_name != 'pull_request' || needs.version.outputs.new == 'true'
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - name: Set up Python 3.9
+        uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.9"
 
-      - name: Hook tests
-        run: python3 plugins/sdlc/tests/test_hooks.py
+      - name: Hook tests (Python 3.9)
+        run: python3 --version && python3 plugins/sdlc/tests/test_hooks.py
+
+      - name: Set up Python 3.13
+        if: ${{ !cancelled() }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Hook tests (Python 3.13)
+        if: ${{ !cancelled() }}
+        run: python3 --version && python3 plugins/sdlc/tests/test_hooks.py
 
   validate:
     runs-on: ubuntu-latest
@@ -88,7 +96,7 @@ jobs:
         run: claude plugin validate .
 
   # The one CI check for the rule on `main` (`github.ciCheck` in .claude/sdlc.json). It must run even when a job above failed:
-  # a skipped required check counts as passed. The Mac jobs count when there is a new version: no release without them.
+  # a skipped required check counts as passed. The Mac job counts when there is a new version: no release without it.
   ci:
     needs: [version, hook-tests, hook-tests-mac, validate]
     if: always()
