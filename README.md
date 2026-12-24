@@ -31,8 +31,9 @@ It suits one person or a small team who want Claude to do most of the work and s
 | Optional: a Claude subscription (Pro, Max, Team or Enterprise) | For the parts that run [on GitHub](#claude-on-github), which sign in with a token of it |
 | Optional: Chrome and Node.js | For web apps, so that Claude can try a change in a real browser |
 
-**Windows without WSL is untested.** You may try it, and setup only warns. But the guards watch the Bash tool, not PowerShell. With WSL, start `claude` in a terminal inside WSL:
-Claude Code's documentation says that [WSL sessions of the desktop app](https://code.claude.com/docs/en/desktop-wsl) don't load plugins.
+**Windows without WSL is untested.** You may try it, and setup only warns. But the guards watch the Bash tool, not PowerShell. With WSL, install and
+use it inside WSL, in a terminal or in a WSL session of the desktop app. Claude Code's documentation says that [the app's WSL sessions](https://code.claude.com/docs/en/desktop-wsl) don't
+load plugins. In our use they do: this plugin is developed in one. If the commands are missing there, use `claude` in a terminal inside WSL.
 
 **GitHub only, on purpose.** Other issue trackers, such as Jira or Linear, and other git hosts aren't supported, and there are no plans for them.
 
