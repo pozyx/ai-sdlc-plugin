@@ -87,3 +87,4 @@ is unsafe.
 ## Context
 
 The work-item files are the memory, not the conversation: after `/clear`, "continue" picks the work item up from them.
+A branch `<issue#>-<slug>` without a folder in `docs/work/` can be a small or urgent change under way: read its commits, issue and PR before starting an intent.

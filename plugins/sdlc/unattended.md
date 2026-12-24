@@ -8,6 +8,8 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
   nothing. Answer that the request belongs in a comment on that PR, with its link.
 - **The full way, always,** unless the person who started the run asked for the short way in the issue or comment: then follow "Small changes" in
   `${CLAUDE_PLUGIN_ROOT}/other-ways.md`, with the PR as the only gate. If the change isn't small after all, take the full way and say so in the PR.
+  The short way has no `review.md` and no stage files: the PR's body takes the review's findings and the line `Merge approval: on GitHub, …` instead.
+- **Undoing, pausing or dropping** isn't done here: answer that it needs a session with the user, and stop.
 - **Too big for one PR:** a real doubt ("Unclear" below): propose the split in the comment, create no issues, and stop.
 - **Never write or imply an approval.** Nobody approves a stage here, and you never merge or approve a PR.
 

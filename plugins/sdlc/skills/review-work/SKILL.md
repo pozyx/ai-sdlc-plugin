@@ -24,6 +24,7 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
 
 1. **Find the work item.** If no issue number is given above or in the conversation, ask for it. Find the item's branch
    ("Branch" in `${CLAUDE_PLUGIN_ROOT}/rules/work-items.md`), then look for `docs/work/<n>-*/`. Review never creates a branch.
+   - `intent.md` says `Status: dropped`: say when and why, and stop.
    - No `verify.md`, or one that isn't approved: say so and stop. Verify comes first.
    - Uncommitted changes in the item's files or code: ask whether to commit them first. A review covers commits.
    - **No `review.md`: the review starts now.** Compare the last commit verified (the last row of `verify.md`'s

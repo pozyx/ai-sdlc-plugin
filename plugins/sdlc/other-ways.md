@@ -38,7 +38,8 @@ Something is broken for users now. Only the user calls a change urgent, never Cl
 
 ## Undoing a merged change
 
-By a new PR, never by rewriting `<default>`. It gets a code review, the checks and the merge approval, like the short way.
+By a new PR, never by rewriting `<default>`. It gets a code review, the checks and the merge approval, like the short way, but its PR says
+"Refs #<n>", not "Closes #<n>": the merge must not close the issue that step 6 reopens. "Continue #<n>" looks for a branch `undo-<n>-*` too.
 
 1. **Look first, and say what you find:** does later work build on the change? Did it alter how data is stored?
 2. **Revert** on a branch `undo-<issue#>-<slug>` from an up-to-date `<default>`: `git revert -m 1 --no-commit <merge commit>` (without `-m 1` for a squashed or
@@ -59,12 +60,12 @@ By a new PR, never by rewriting `<default>`. It gets a code review, the checks a
 The user stops for now and wants to come back.
 
 1. Commit what is there, as it is ("paused" in the message; red tests are fine to commit). The Stop hook holds a turn that ends on red tests: then leave the
-   failing tests out of the run in the way the test tool offers (skip, with the issue number), and say so in the comment below.
+   failing tests out of the run in the way the test tool offers (skip, with "paused #<n>"), commit that too, and list them in the comment below.
 2. Ask, then push the branch, so that nothing exists on one computer only.
 3. A comment on the issue: where the work stands, what comes next, why it stopped. The issue stays open.
 4. An open PR becomes a draft: `gh pr ready <n> --undo`. Where GitHub's plan has no drafts (private repos on the free plan), say "paused, don't merge" in a comment on it.
 
-**Coming back** ("continue #<n>"): find the branch and read that comment. If `<default>` moved on, merge it into the branch and check whether the approved files still
+**Coming back** ("continue #<n>"): find the branch and read that comment. First take out every skip marked "paused #<n>". If `<default>` moved on, merge it into the branch and check whether the approved files still
 fit; a file that doesn't goes back to `Status: draft` ("A late change reopens" in `rules/work-items.md`). A draft PR is marked ready when the work is.
 
 ## Dropping an item

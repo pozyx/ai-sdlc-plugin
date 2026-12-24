@@ -13,6 +13,7 @@ The spec says exactly what the user sees and can do, so that it can be tested. H
 
 1. **Find the work item.** If no issue number is given above or in the conversation, ask for it. Find the
    item's branch ("Branch" in `${CLAUDE_PLUGIN_ROOT}/rules/work-items.md`), then look for `docs/work/<n>-*/`.
+   - `intent.md` says `Status: dropped`: say when and why, and stop.
    - No `intent.md`, or one that isn't approved: say so and stop. The intent comes first.
    - `spec.md` already approved: say so and stop, unless the user asked to change it. A changed spec goes back to
      `Status: draft` and needs a new approval. Keep the existing AC numbers and add new ones at the end, because tests

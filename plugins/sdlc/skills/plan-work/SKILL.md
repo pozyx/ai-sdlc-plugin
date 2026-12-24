@@ -14,6 +14,7 @@ written before it's approved.
 
 1. **Find the work item.** If no issue number is given above or in the conversation, ask for it. Find the
    item's branch ("Branch" in `${CLAUDE_PLUGIN_ROOT}/rules/work-items.md`), then look for `docs/work/<n>-*/`.
+   - `intent.md` says `Status: dropped`: say when and why, and stop.
    - No `spec.md`, or one that isn't approved: say so and stop. The spec comes first.
    - `plan.md` already approved: say so and stop, unless the user asked to change it. A changed plan goes back to
      `Status: draft` and needs a new approval. If tests or code already exist, say what has to be checked against the change.
