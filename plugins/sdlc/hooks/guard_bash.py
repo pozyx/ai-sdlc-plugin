@@ -307,6 +307,19 @@ def folders(parsed: list[list[str]], cwd: str | None, known: dict[str, str]) -> 
     return found
 
 
+HERE = re.compile(r"\$PWD\b|\$\{PWD\}|\$\(\s*pwd\s*\)|`\s*pwd\s*`")
+TOP = re.compile(r"\$CLAUDE_PROJECT_DIR\b|\$\{CLAUDE_PROJECT_DIR\}|\$\(\s*git rev-parse --show-toplevel\s*\)")
+SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
+
+
+def braces(text: str) -> list[str]:
+    """`{a,b}/c` as the shell reads it: a/c and b/c."""
+    match = re.search(r"(?<!\$)\{([^{}]*,[^{}]*)\}", text)
+    if not match or text.count(",") > 50:
+        return [text]
+    return [t for part in match.group(1).split(",") for t in braces(text[:match.start()] + part + text[match.end():])][:200]
+
+
 def writes_to(command: str, targets: list[str], cwd: str | None = None, root: str = "") -> str | None:
     """"yes" when the command writes to a path containing one of the names, "maybe" when it names one and writes to a
     place that can't be told (an unknown variable), else None: reading them is fine.
@@ -315,11 +328,19 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
     def named(text: str) -> bool:
         return any(names(text, n) for n in targets)
 
-    parsed, known = expand(command), variables(command)
-    dirs = folders(parsed, cwd, known)
+    command = HERE.sub(".", command)
+    if root and not re.search(r"\s", root):
+        command = TOP.sub(lambda _: root, command)
+    # A second reading with each $(...) as an unknown variable: the first one takes what is in it as a command of its own,
+    # which breaks up a path such as $(x)/src/a.
+    texts = list(dict.fromkeys([command, SUBSTITUTION.sub("$_unknown", command)]))
+    passes, known = [expand(text) for text in texts], variables(command)
+    dirs = list(dict.fromkeys(d for parsed in passes for d in folders(parsed, cwd, known)))
 
     def protects(path: str) -> bool:
         """Is this one of the names in the checkout that holds it, as written or with symlinks followed?"""
+        if "$" in path:  # below a folder that can't be told
+            return named(path.replace(root, ""))
         path = os.path.join(root, os.path.expanduser(path))
         real = os.path.realpath(path)
         folder = os.path.dirname(real)
@@ -331,15 +352,23 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
     def named_somewhere() -> bool:
         if not root:
             return named(command) or any(named(d + "/") for d in dirs)
-        words = {resolve(re.sub(r"^-[\w-]+=", "", w), known) for tokens in parsed for w in tokens}
+        # segments() too: it still has the assignments. A value can be a list of paths.
+        words = {part for tokens in [t for text in texts for t in expand(text) + segments(text)] for w in tokens
+                 for part in resolve(re.sub(r"^[\w-]+\+?=", "", w), known).split() for part in braces(part)}
         return any(protects(d) for d in dirs) or any(
-            named(w) if "$" in w or "`" in w else any(protects(os.path.join(d, os.path.expanduser(w))) for d in dirs or [root])
+            named(w.replace(root, "")) if "$" in w or "`" in w else any(protects(os.path.join(d, os.path.expanduser(w))) for d in dirs or [root])
             for w in words)
 
     found = set()
 
     def look(target: str, dirs: list[str]) -> None:
-        target = resolve(re.sub(r"^(-t(?=.)|--target-directory=)", "", target), known)
+        written = re.sub(r"^(-t(?=.)|--target-directory=)", "", target)
+        target = resolve(written, known)
+        # A variable with a list of paths, or {a,b}.
+        parts = [p for part in (target.split() if target != written else [target]) for p in braces(part)] if root else []
+        if len(parts) > 1:
+            for part in parts:
+                look(part, dirs)
         if "$" in target or "`" in target:
             if named(target):
                 found.add("yes")
@@ -352,10 +381,10 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
                                and any(named(posixpath.normpath(f"{d}/{target}")) for d in dirs)):
             found.add("yes")
 
-    for _, target in REDIRECT.findall(command):
+    for _, target in [found for text in texts for found in REDIRECT.findall(text)]:
         if target not in HARMLESS_TARGETS:
             look(target, dirs)
-    for i, tokens in enumerate(parsed):
+    for parsed, i, tokens in [(parsed, i, tokens) for parsed in passes for i, tokens in enumerate(parsed)]:
         cmd, args = program(tokens), tokens[1:]
         if cmd == "git":
             args = git_args(args)

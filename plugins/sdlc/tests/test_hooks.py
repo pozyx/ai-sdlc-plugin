@@ -1445,7 +1445,18 @@ def protected_name_cases():
         (root, "echo x > notes.md", None), (root, "rm a.tmp", None), (root, f"rm {root}/a.tmp", None), (root, "rm lib/src/a", None),
         (root, "rm src/a", "ask"), (root, f"rm {root}/src/a", "ask"), (root, "cd src && rm a", "ask"), (root, "rm /tmp/src/a", None),
         (f"{root}/lib", "rm ../src/a", "ask"), (f"{root}/lib", "rm src/a", None), (root, "cp a db/schema/b", "ask"),
-        (root, "F=src/a; rm $F", "ask"), (root, "cp src/a \"$UNKNOWN_PLACE\"", "ask"),
+        (root, "F=src/a; rm $F", "ask"),
+        (root, "F=src/$name; rm $F", "ask"), (root, "OUT=src/gen/$f; echo x > $OUT", "ask"), (root, "F=src/a; F=src/b; rm $F", "ask"),
+        (root, "F=lib/a; F=src/b; rm $F", "ask"), (root, "for f in src/*; do rm $f; done", "ask"), (root, "F=$(ls src); rm $F", "ask"),
+        (root, "FILES='a.tmp src/b'; rm $FILES", "ask"), (root, "FILES='a.tmp src/'$x; rm $FILES", "ask"),
+        (root, "export F=src/$x; rm $F", "ask"), (root, "F+=src/$x; rm $F", "ask"), (root, f"F={root}/src/$x; rm $F", "ask"),
+        (root, "rm $PWD/src/a", "ask"), (root, 'rm "$(pwd)/src/a"', "ask"), (root, "cd lib && rm $PWD/../src/a", "ask"),
+        (root, "echo x > $(git rev-parse --show-toplevel)/src/a", "ask"), (f"{root}/lib", "rm $CLAUDE_PROJECT_DIR/src/a", "ask"),
+        (root, "rm $(some-command)/src/a", "ask"), (root, "echo x > `some-command`/src/a", "ask"), (root, "rm {src/a,b}", "ask"),
+        (root, "rm {lib,src}/a", "ask"), (root, "touch lib/{a,b}", None), (root, "rm $PWD/a.tmp", None), (root, "rm $(pwd)/lib/src/a", None),
+        (root, "find src -name a -exec rm {} +", "ask"), (root, 'cp a "$(mktemp -d)"', None),
+        (root, "cd $D/src && rm a", "ask"), (root, "cd $D && rm a", None),
+        (root, "F=lib/$x; rm $F", None), (root, f"F={root}/lib/$x; rm $F", None), (root, "FILES='a.tmp b.tmp'; rm $FILES", None), (root, "cp src/a \"$UNKNOWN_PLACE\"", "ask"),
     ]:
         got = decision(run("guard_bash.py", {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
         yield got == want, f"{str(got):5} Prot  {cmd.replace(BASE, '')} (cwd {cwd.replace(BASE, '')})"
