@@ -35,6 +35,10 @@ on `origin/` is one branch).
   worktree session's branch; it's then the item's branch, whatever its name. Otherwise ask.
 - Several branches, or a command fails (e.g. the branch is open in another worktree): say so and ask.
 
+**A dropped item** (`intent.md` says `Status: dropped …`): every stage's skill, and "continue", stops here and says when and why it was dropped. How it's taken
+up again: "Dropping an item" in `${CLAUDE_PLUGIN_ROOT}/other-ways.md`. That file also has pausing, undoing a merged change, small and urgent
+changes, and items too big for one PR.
+
 **Create it**, only if still on `<default>`, once the skill's checks have passed and before it writes anything:
 `git switch -c <issue#>-<slug>`, with the slug of the item's folder, or the one chosen for it now. If the name is
 taken, ask.

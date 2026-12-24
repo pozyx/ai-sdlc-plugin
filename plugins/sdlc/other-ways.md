@@ -1,0 +1,92 @@
+# Other ways than the full chain
+
+Read the section you need when one of these comes up. The full way is the chain in `instructions.md`; the user can always choose it. `<default>` is the
+repo's default branch, and "solo" and "team" are explained in `rules/work-items.md` ("Gates").
+
+## Small changes: the short way
+
+**Small** means: one sentence says what is wrong and what will be right, and it needs no design choice, no new dependency, and no change to stored data,
+security or permissions. A bug with a clear cause fits. Claude suggests the short way and says why; the user says yes first.
+
+1. **Issue.** Use the one there is, else draft a short one, show it, and create it after a yes. Branch: `<issue#>-<slug>` from an up-to-date `<default>`.
+2. **Test first** if behaviour changes: a test that fails without the change, committed on its own as in the build. Then the change, build and tests green.
+3. **Product docs:** if it changes what users see or can do, the same PR updates `docs/features.md` and `docs/user-guide.md` (or what the project uses for them).
+4. **Code review** by a fresh `sdlc:code-reviewer`; its findings are triaged with the user as always.
+5. **PR** with "Closes #<n>", what changed, and how it was checked. For a web app it also says what was tried in the browser, or that nobody tried it.
+   Wait for the checks and read their comments ("PRs" in the sdlc instructions).
+6. **One approval, for the merge.** Solo: "PR #<n> is ready. Approve for merge?", and after "approve for merge" in the user's own message put it on
+   record as a comment on the PR: `Approved for merge by <approver> on <date> (in chat)`. Team: a teammate's Approve on GitHub, then the user's go-ahead. Merge the
+   commit that was approved: `gh pr merge <n> --merge --match-head-commit <sha>`. A new commit after the approval needs a new one.
+
+There is no folder in `docs/work/`: the issue says why, the PR says what and how it was checked. "Continue" reads both, and the branch's commits.
+
+**It grows:** as soon as the change stops being small, stop, say why, and move to the full way with `/sdlc:intent <n>`, on the same branch. What is built already
+stays until the plan decides about it.
+
+## Urgent fixes
+
+Something is broken for users now. Only the user calls a change urgent, never Claude.
+
+- **Undo first:** if a recent change caused it, suggest undoing that one (below). It's usually faster and safer than a new fix.
+- Otherwise the short way. **Never skipped:** the PR, the code review, the checks, the approval for the merge.
+- **May follow after the merge:** a full issue text, a failing test that is hard to write, the product docs. Then:
+  - An issue lists what is still missing. If there is none, create a short one, at the latest right after the merge, so nothing is lost when the session ends.
+  - The first PR says "Refs #<n>", not "Closes #<n>": the issue stays open until the second PR, with what was missing, is merged.
+  - Without a failing test, the PR says how the fix was checked: what was broken before, and what works now.
+  - The second PR comes right after the first, by the short way.
+- **Too big for the short way:** the urgent PR only stops the damage. The proper fix goes the full way, with an issue of its own.
+
+## Undoing a merged change
+
+By a new PR, never by rewriting `<default>`. It gets a code review, the checks and the merge approval, like the short way.
+
+1. **Look first, and say what you find:** does later work build on the change? Did it alter how data is stored?
+2. **Revert** on a branch `undo-<issue#>-<slug>` from an up-to-date `<default>`: `git revert -m 1 --no-commit <merge commit>` (without `-m 1` for a squashed or
+   single commit). That also takes the item's own files out: bring them back with `git restore --source=HEAD --staged --worktree docs/work/<n>-<slug>`
+   (the guard asks; say why), since they stay as history. The same for lines the item
+   added to `docs/process-log.md`.
+3. **Stored data:** a plain revert would only remove the migration from the code, while a database that already ran it stays changed. So keep that migration, and
+   propose a **new one** that undoes it. Say which data can't be brought back, before anything is built.
+4. **Product docs** go back with the code: they say what the app does now.
+5. `review.md` gets a line under its PR line: `Undone on <date>: <reason>`. An item that went the short way has no such file; its issue is enough.
+6. **Reopen the issue** with the reason, and ask: try again, or drop it?
+   - **Again:** on a new branch `<issue#>-<slug>-2`, once the undo is merged. The old `review.md` becomes `review-1.md`, and `intent.md` and the files after it go back
+     to `Status: draft`. Each is checked against what went wrong and approved again.
+   - **Drop:** as below, but the item's files are on `<default>`, so the status line goes into the undo's PR, or into one of its own if that is merged.
+
+## Pausing an item
+
+The user stops for now and wants to come back.
+
+1. Commit what is there, as it is ("paused" in the message; red tests are fine to commit). The Stop hook holds a turn that ends on red tests: then leave the
+   failing tests out of the run in the way the test tool offers (skip, with the issue number), and say so in the comment below.
+2. Ask, then push the branch, so that nothing exists on one computer only.
+3. A comment on the issue: where the work stands, what comes next, why it stopped. The issue stays open.
+4. An open PR becomes a draft: `gh pr ready <n> --undo`. Where GitHub's plan has no drafts (private repos on the free plan), say "paused, don't merge" in a comment on it.
+
+**Coming back** ("continue #<n>"): find the branch and read that comment. If `<default>` moved on, merge it into the branch and check whether the approved files still
+fit; a file that doesn't goes back to `Status: draft` ("A late change reopens" in `rules/work-items.md`). A draft PR is marked ready when the work is.
+
+## Dropping an item
+
+It won't be done. Only on the user's word, never by Claude itself. Ask for the reason, one sentence.
+
+1. `intent.md`: the status line becomes `Status: dropped on <date>: <reason>`. Commit and push the branch (ask first). Without an `intent.md` (the short way),
+   the issue is enough.
+2. The issue: a comment with the reason, then `gh issue close <n> --reason "not planned"`. An open PR: `gh pr close <n>`, without a merge.
+3. The branch stays on GitHub with all its files, and nothing goes to `<default>`. Delete it only if the user asks.
+4. Something in it worth keeping becomes an issue of its own, after a yes.
+
+**"Continue" on a dropped item:** don't go on. Say that it was dropped, when and why.
+
+**Taking it up again**, on the user's word: `gh issue reopen <n>`, and `intent.md` goes back to `Status: draft`, so that it's approved again; the reason it was dropped stays
+in the issue. Then as in "Coming back": the later files are checked too.
+
+## An item too big for one PR
+
+Look for it when writing the intent, and again at the plan. Signs: several results that would each be useful on its own, or a PR too big to review in one go.
+
+- Suggest a split into issues, in order. Each can be merged by itself and is of use by itself. Show title, one sentence and what it waits for, for each.
+- Create the new issues only after a yes. The item keeps the first part, its number and its files. The new issues link to it and say what they wait for.
+- **At the plan:** the smaller scope changes `intent.md` and `spec.md` too. Both go back to `Status: draft`, the intent first, and are approved again before the plan goes on.
+- The user can keep it as one item. Say it once, not at every stage.

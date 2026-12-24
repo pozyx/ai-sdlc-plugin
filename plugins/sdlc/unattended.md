@@ -6,6 +6,9 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
 - **Only when asked for work.** A question gets an answer as a comment and no changes.
 - **The issue already has an open PR** (`gh pr list --state open --search "<n>"`; check that it closes this issue): change
   nothing. Answer that the request belongs in a comment on that PR, with its link.
+- **The full way, always,** unless the person who started the run asked for the short way in the issue or comment: then follow "Small changes" in
+  `${CLAUDE_PLUGIN_ROOT}/other-ways.md`, with the PR as the only gate. If the change isn't small after all, take the full way and say so in the PR.
+- **Too big for one PR:** a real doubt ("Unclear" below): propose the split in the comment, create no issues, and stop.
 - **Never write or imply an approval.** Nobody approves a stage here, and you never merge or approve a PR.
 
 ## Stages

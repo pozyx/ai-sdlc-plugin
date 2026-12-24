@@ -12,7 +12,7 @@ It is used and tried out in [ai-sdlc-playground](https://github.com/pozyx/ai-sdl
 
 | Part | What it does |
 |---|---|
-| `/sdlc:intent <n>` | Writes `docs/work/<n>-<slug>/intent.md` from issue #n: problem, who it's for, success criteria, out of scope |
+| `/sdlc:intent <n>` or `<idea>` | Writes `docs/work/<n>-<slug>/intent.md` from issue #n (from an idea it drafts the issue first, and creates it after your yes): problem, who it's for, success criteria, out of scope |
 | `/sdlc:spec <n>` | Writes `spec.md`: behaviour, edge cases, numbered testable acceptance criteria (ACs) |
 | `/sdlc:plan-work <n>` | Writes `plan.md` in plan mode: design choices, steps, files touched, a test for each AC, risks |
 | build | No skill: the always-on instructions say how (tests first by `sdlc:test-writer`, red tests committed alone, then the code) |
@@ -25,6 +25,7 @@ It is used and tried out in [ai-sdlc-playground](https://github.com/pozyx/ai-sdl
 | hooks | See [Hooks](#hooks) |
 | `bin/` | `sdlc-pr-status <pr>` (waits for a PR's checks, then shows results, failed logs and comments), `sdlc-retro-gather [date]` (the facts a retro starts from), `sdlc-statusline [--then '<cmd>']` (the work item's phase for the status line, on a line above the user's own; settings point at the stub `${CLAUDE_PLUGIN_DATA}/sdlc-statusline` that the SessionStart hook keeps up to date, because a status line doesn't get `bin/` on its PATH) |
 | `instructions.md` | Always on, through the SessionStart hook: the chain, what counts as approval, the build, subagent routing, one question per message, process ideas |
+| `other-ways.md` | Read when needed: [small and urgent changes, undoing, pausing, dropping, splitting](#not-everything-takes-the-full-way) |
 | `unattended.md` | Added to `instructions.md` in an [unattended run](#unattended-runs): what replaces the approvals in chat |
 | `rules/` | Path-scoped rules, added the first time a conversation touches a matching file: `work-items.md` (branches, gates, what a late change reopens), `github.md` |
 | `templates/` | For `/sdlc:setup`: the Claude review workflow, the `@claude` workflow, the maintenance workflow, a ruleset, a CI workflow, and skeletons of the process docs |
@@ -33,13 +34,26 @@ Gates are approved in chat: only a clear "approve" in your own message counts, a
 `Status: approved by <you> on <date> (in chat)` into the file. Each gate offers **Approve and start <next stage>** and
 **Approve**; with plain "Approve", "continue" starts the next stage later. Questions come one per message.
 
+## Not everything takes the full way
+
+Say it in your own words ("this is urgent", "undo #12", "drop #12"); Claude suggests the short way by itself when a change is small.
+
+| Case | What happens |
+|---|---|
+| **Small change** (one sentence says what is wrong and what will be right; no design choice, dependency, or change to stored data, security or permissions) | Issue, a failing test if behaviour changes, fix, code review, PR, **one approval** at the merge; no files in `docs/work/`. You can always choose the full way |
+| **Urgent fix** (only you call it that) | Undoing the change that caused it, or the short way. PR, review, checks and your approval are never skipped; a hard-to-write test, the docs and the full issue text may follow in a second PR, and an issue keeps track of them |
+| **Undo a merged change** | A PR that reverts it, and the product docs with it; stored data is put back by a new migration, as far as it can be. The issue is reopened: try again, or drop it |
+| **Pause** | Everything committed and pushed, the issue says where it stands; "continue #12" checks first whether the approved files still fit |
+| **Drop** | You give the reason; it goes into `intent.md` and the issue, which is closed. The branch stays, and you can take the item up again |
+| **Too big for one PR** | At the intent or the plan, Claude suggests a split into issues, in order |
+
 ## Unattended runs
 
 With `SDLC_UNATTENDED=1` in the environment, the same process runs without anyone in the chat, e.g. for `@claude` on an
 issue. The stages run in one go, their files say `Status: unattended, to be approved with the PR`, and the pull request
 is the only gate. Small doubts become assumptions listed in the PR; with a real one, Claude asks on the issue and stops.
 The hooks (review gate, tests before a turn ends, guards) stay on. Use it for small, clear items: a wrong spec shows
-only at the end. With a browser tool in the workflow (an MCP server in `--mcp-config`, limited to `localhost`), the smoke
+only at the end. A small change takes the short way there only if the issue or the comment asks for it. With a browser tool in the workflow (an MCP server in `--mcp-config`, limited to `localhost`), the smoke
 test runs too; without one, the PR lists its steps as not run.
 
 `/sdlc:setup` offers the workflow for it (`templates/github/claude.yml`, for `claude-code-action`): it loads the plugin at a fixed release, sets

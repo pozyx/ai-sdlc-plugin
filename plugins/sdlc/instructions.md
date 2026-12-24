@@ -11,6 +11,8 @@ in the project profile `.claude/sdlc.json`.
   `spec.md` (`/sdlc:spec`) → `plan.md` (`/sdlc:plan-work`, in plan mode) → tests, then code (the build, below) →
   `verify.md` (`/sdlc:verify`) → a PR linked to the issue, and `review.md` (`/sdlc:review-work`). `/sdlc:retro`
   improves the process afterwards.
+- **Other ways**, in `${CLAUDE_PLUGIN_ROOT}/other-ways.md`; read its section before you start on one: a small change (suggest the short way: issue, test, fix, review, PR,
+  one approval at the merge; the user says yes), an urgent fix (only the user calls it that), undoing a merged change, pausing, dropping, an item too big for one PR.
 - Spec acceptance criteria (ACs) must be testable.
 - Product docs: `docs/features.md` says what the app does now (for the team), `docs/user-guide.md` how to use it.
   Specs are changes; these are the current state. A work item that changes behaviour updates them on its own branch.
@@ -65,7 +67,7 @@ branch: a local link would open nothing.
 
 ## PRs
 
-After opening a PR in the desktop app, always ask once: "Turn on Auto-fix for this PR?" (it wakes you on failed checks and
+After opening a PR in the desktop app, always ask once: "Turn on Auto-fix for this PR?", unless the user already answered for all the PRs of this task (it wakes you on failed checks and
 comments, and you push clear fixes unasked). Recommend yes if it stays open or others review it. On a yes, switch it on with the
 app's tool, or say where: the PR's **⋯** menu in the Changes card.
 

@@ -838,6 +838,8 @@ def phase_cases():
         ({"spec": "# X\n\nStatus: not approved yet\n"}, "spec"),
         ({"spec": "# X\n\nStatus:\napproved by A\n"}, "spec"),  # "approved" on the next line isn't the Status line
     ]
+    steps[-3:-3] = [({"intent": "# X\n\nStatus: dropped on 2026-12-24: not worth it\n"}, "dropped"),  # whatever the later files say
+                    ({"intent": draft}, "intent"), ({"intent": ok}, "done")]  # taken up again
     os.makedirs(item)
     for files, want in steps:
         for name, text in files.items():
@@ -852,7 +854,18 @@ def phase_cases():
         yield phase.label(root, name) == "", f"      Phase a number further on isn't an issue: {name}"
     yield phase.label(BASE) == "", "      Phase outside a repo: no label"
     out = run("session_context.py", {"cwd": root, "source": "startup"}, root).stdout
-    yield "- Work item: docs/work/37-due-date-filter/ (phase: spec)" in out, "      Start names the phase"
+    yield "- Work item: docs/work/37-due-date-filter/ (phase: spec)\n" in out, "      Start names the phase"
+    kept = open(os.path.join(item, "intent.md")).read()
+    write(item, "intent.md", "# X\n\nStatus: dropped on 2026-12-24: not worth it\n")
+    out = run("session_context.py", {"cwd": root, "source": "startup"}, root).stdout
+    yield "(phase: dropped). Don't go on with it" in out, "      Start a dropped item: not to go on with"
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "dropped")
+    before = {"label": "[build] #37 due-date-filter", "branch": "37-due-date-filter", "over": ""}
+    git(root, "switch", "-q", "-c", "elsewhere")
+    yield phase.advance(root, before)["label"] == "[dropped] #37 due-date-filter", "      Phase dropped, then the branch left: shown"
+    git(root, "switch", "-q", "37-due-date-filter")
+    write(item, "intent.md", kept)
 
     desk = {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}
 
@@ -1058,7 +1071,7 @@ def intent_start_cases():
     def bash(sid="i1"):
         return hook(sid, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "git status"})
 
-    yield typed("/sdlc:intent") == "" and typed("/sdlc:intent export to csv") == "", "      Intent no number: waits for the file"
+    yield typed("/sdlc:intent") == "" and typed("/sdlc:intent export to csv") == "" and typed("/sdlc:intent 3 columns in the export") == "", "      Intent no number: waits for the file"
     yield typed("/intent 37") == "", "      Intent an unprefixed skill: nothing"
     yield typed("/sdlc:intent 37", env={"CLAUDE_CODE_ENTRYPOINT": "cli"}) == "", "      Intent in a terminal: nothing"
     yield skill("37", "i2", agent_id="a1") == "", "      Intent inside a subagent: nothing"
@@ -1689,6 +1702,10 @@ def package_cases():
             ok = bool(fields.get("name")) and bool(fields.get("description")) and "hooks" not in fields
             ok = ok and not any(v.startswith(("[", "{")) for v in fields.values())  # YAML flow syntax: must be quoted
             yield ok, f"      Pkg   frontmatter of {os.path.relpath(path, PLUGIN)}"
+    # `gh issue view --comments` prints the comments without the issue's own text.
+    bad = [p for p in os.popen(f"find {PLUGIN} -name '*.md' -not -path '*/evals/*'").read().split()
+           if re.search(r"gh issue view[^`\n]*--comments", open(p).read())]
+    yield not bad, f"      Pkg   issues are read with their text {bad or ''}"
     # Every relative link and ${CLAUDE_PLUGIN_ROOT} path in the plugin's markdown resolves.
     # Templates are left out: their links point at files next to the copy in a work item or project.
     for path in sorted(os.popen(f"find {PLUGIN} -name '*.md' -not -path '*/evals/*' -not -path '*/templates/*' "
