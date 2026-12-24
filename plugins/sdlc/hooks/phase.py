@@ -5,6 +5,7 @@ The work item is the folder docs/work/<issue#>-<slug>/ named by the issue number
 (4-tags, feat/4-tags, claude/issue-4-20261224). A number further on is not one: step-3-done isn't item 3.
 Its phase is the first stage not done yet, or the last one done while the next stage's file doesn't exist yet:
 
+  dropped              intent.md says "Status: dropped ...", whatever the other files say
   intent               intent.md missing or not approved
   intent ✓             intent approved, no spec.md yet (the spec hasn't started)
   spec, plan           the file's Status line doesn't say approved
@@ -52,6 +53,7 @@ STAGES = ("intent", "spec", "plan")
 DUE_NEXT = {"intent ✓": "spec", "spec ✓": "plan", "build": "verify", "verify ✓": "review"}
 STARTED_FILE = "sdlc-started.json"
 APPROVED = re.compile(r"^Status:[ \t]*(?:(?:re-)?approved|unattended)\b", re.IGNORECASE | re.MULTILINE)
+DROPPED = re.compile(r"^Status:[ \t]*dropped\b", re.IGNORECASE | re.MULTILINE)
 MERGE_OK = re.compile(r"^Approved for merge\b", re.IGNORECASE | re.MULTILINE)
 ON_GITHUB = re.compile(r"^Merge approval:[ \t]*on GitHub\b", re.IGNORECASE | re.MULTILINE)
 
@@ -97,6 +99,8 @@ def phase_of(folder: str, root: str | None = None, branch_name: str = "") -> str
         text = _read(os.path.join(folder, f"{stage}.md"))
         if text is None:
             return f"{STAGES[i - 1]} ✓" if i else stage
+        if stage == "intent" and DROPPED.search(text):
+            return "dropped"
         if not APPROVED.search(text):
             return stage
     verify = _read(os.path.join(folder, "verify.md"))
@@ -228,6 +232,7 @@ def advance(root: str, state: dict, intent: str = "") -> dict:
       replaces ("over"), it stays until that label changes or the branch does.
     - Nothing to show here, e.g. back on the default branch: the last label stays; the last item is looked at once
       more, so a team item gets its "[done]" when the merge is pulled.
+      One dropped just before the branch was left shows that too.
     """
     name = branch(root)
     own = label(root, name)
@@ -239,4 +244,4 @@ def advance(root: str, state: dict, intent: str = "") -> dict:
         return {**state, "label": own, "branch": name, "over": ""}
     last = state.get("branch")
     after = label(root, last) if last else ""
-    return {**state, "label": after} if after.startswith("[done]") else state
+    return {**state, "label": after} if after.startswith(("[done]", "[dropped]")) else state

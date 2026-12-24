@@ -396,9 +396,13 @@ case "$1 $2" in
   "pr view") [[ " $* " == *url* ]] && { echo https://x/pull/7; exit 0; }
     [[ " $* " == *headRefOid* ]] && echo abc1234 || echo "--- claude at t"; echo "Review text" ;;
   "pr list")
-    if [[ " $* " == *" --json "* && " $* " != *" --template "* ]]; then
+    if [[ " $* " == *" --state merged "* ]]; then
+      echo '[{"number":7,"title":"A merged PR","mergedAt":"2026-12-12T10:00:00Z","headRefName":"7-a","files":[{"path":"docs/work/7-a/review.md"}]},
+        {"number":8,"title":"A small one","mergedAt":"2026-12-12T11:00:00Z","headRefName":"8-b","files":[{"path":"src/a.py"}]},
+        {"number":9,"title":"An undo","mergedAt":"2026-12-12T12:00:00Z","headRefName":"undo-7-a","files":[{"path":"docs/work/7-a/review.md"}]}]'
+    elif [[ " $* " == *" --json "* ]]; then
       [[ $FAKE_GH_MODE == prjson ]] && echo '[{"number":9,"title":"Tags","state":"OPEN","closingIssuesReferences":[{"number":37,"title":"Tags"}]}]' || echo '[]'
-    else echo "#7  2026-12-12T10:00:00Z  A merged PR"; fi ;;
+    fi ;;
   "repo view") echo owner/repo ;;
   "run view") echo "FAILED LOG LINE" ;;
   "api repos/owner/repo/actions/runs?"*) [[ $FAKE_GH_MODE == *held ]] && echo 2 || echo 0 ;;
@@ -439,6 +443,8 @@ def script_cases():
     gather = [os.path.join(BIN, "sdlc-retro-gather"), "2026-12-01"]
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**os.environ, **FAKE_PATH}).stdout
     yield "an idea" in out and "A merged PR" in out and "not in this repo" in out, "      Retro without the plugin's source"
+    marks = [line.endswith("(no review.md)") for line in out.splitlines() if re.match(r"#[789]  2026", line)]
+    yield marks == [False, True, True], "      Retro marks the PRs whose reviews are only on the PR"
     write(repo, ".claude-plugin/marketplace.json",
           json.dumps({"name": "m", "plugins": [{"name": "sdlc", "source": "./plugins/sdlc"}]}))
     write(repo, "plugins/sdlc/.claude-plugin/plugin.json", '{"name": "sdlc"}')
@@ -838,6 +844,8 @@ def phase_cases():
         ({"spec": "# X\n\nStatus: not approved yet\n"}, "spec"),
         ({"spec": "# X\n\nStatus:\napproved by A\n"}, "spec"),  # "approved" on the next line isn't the Status line
     ]
+    steps[-3:-3] = [({"intent": "# X\n\nStatus: dropped on 2026-12-24: not worth it\n"}, "dropped"),  # whatever the later files say
+                    ({"intent": draft}, "intent"), ({"intent": ok}, "done")]  # taken up again
     os.makedirs(item)
     for files, want in steps:
         for name, text in files.items():
@@ -852,7 +860,18 @@ def phase_cases():
         yield phase.label(root, name) == "", f"      Phase a number further on isn't an issue: {name}"
     yield phase.label(BASE) == "", "      Phase outside a repo: no label"
     out = run("session_context.py", {"cwd": root, "source": "startup"}, root).stdout
-    yield "- Work item: docs/work/37-due-date-filter/ (phase: spec)" in out, "      Start names the phase"
+    yield "- Work item: docs/work/37-due-date-filter/ (phase: spec)\n" in out, "      Start names the phase"
+    kept = open(os.path.join(item, "intent.md")).read()
+    write(item, "intent.md", "# X\n\nStatus: dropped on 2026-12-24: not worth it\n")
+    out = run("session_context.py", {"cwd": root, "source": "startup"}, root).stdout
+    yield "(phase: dropped). Don't go on with it" in out, "      Start a dropped item: not to go on with"
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "dropped")
+    before = {"label": "[build] #37 due-date-filter", "branch": "37-due-date-filter", "over": ""}
+    git(root, "switch", "-q", "-c", "elsewhere")
+    yield phase.advance(root, before)["label"] == "[dropped] #37 due-date-filter", "      Phase dropped, then the branch left: shown"
+    git(root, "switch", "-q", "37-due-date-filter")
+    write(item, "intent.md", kept)
 
     desk = {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}
 
@@ -1058,7 +1077,7 @@ def intent_start_cases():
     def bash(sid="i1"):
         return hook(sid, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "git status"})
 
-    yield typed("/sdlc:intent") == "" and typed("/sdlc:intent export to csv") == "", "      Intent no number: waits for the file"
+    yield typed("/sdlc:intent") == "" and typed("/sdlc:intent export to csv") == "" and typed("/sdlc:intent 3 columns in the export") == "", "      Intent no number: waits for the file"
     yield typed("/intent 37") == "", "      Intent an unprefixed skill: nothing"
     yield typed("/sdlc:intent 37", env={"CLAUDE_CODE_ENTRYPOINT": "cli"}) == "", "      Intent in a terminal: nothing"
     yield skill("37", "i2", agent_id="a1") == "", "      Intent inside a subagent: nothing"
@@ -1654,6 +1673,15 @@ def several_projects_cases():
     yield open(mark).read().count("x") == 2, "      Stop  ...a change outside both: not run again"
 
 
+def _text(path):
+    """The file's text, "" when it's missing."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
 def package_cases():
     """The plugin's own files fit together."""
     with open(os.path.join(PLUGIN, ".claude-plugin", "plugin.json")) as f:
@@ -1689,6 +1717,16 @@ def package_cases():
             ok = bool(fields.get("name")) and bool(fields.get("description")) and "hooks" not in fields
             ok = ok and not any(v.startswith(("[", "{")) for v in fields.values())  # YAML flow syntax: must be quoted
             yield ok, f"      Pkg   frontmatter of {os.path.relpath(path, PLUGIN)}"
+    # A trigger test in a folder without a profile proves nothing: there the plugin tells Claude to leave its skills alone.
+    evals = os.path.join(PLUGIN, "evals")
+    cases = [os.path.join(evals, d) for d in sorted(os.listdir(evals)) if os.path.isfile(os.path.join(evals, d, "prompt.md"))]
+    scripts = {_text(os.path.join(c, "project.sh")) for c in cases}
+    yield len(cases) > 15 and len(scripts) == 1 and "sdlc.json" in scripts.pop(), "      Pkg   every trigger test gets the same project"
+    yield all("scaffold_script: project.sh" in _text(os.path.join(c, "case.yaml")) for c in cases), "      Pkg   ...and runs its script"
+    # `gh issue view --comments` prints the comments without the issue's own text.
+    bad = [p for p in os.popen(f"find {PLUGIN} -name '*.md' -not -path '*/evals/*'").read().split()
+           if re.search(r"gh issue view[^`\n]*--comments", open(p).read())]
+    yield not bad, f"      Pkg   issues are read with their text {bad or ''}"
     # Every relative link and ${CLAUDE_PLUGIN_ROOT} path in the plugin's markdown resolves.
     # Templates are left out: their links point at files next to the copy in a work item or project.
     for path in sorted(os.popen(f"find {PLUGIN} -name '*.md' -not -path '*/evals/*' -not -path '*/templates/*' "

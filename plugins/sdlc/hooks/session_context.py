@@ -58,7 +58,9 @@ def status(root: str) -> list[str]:
         # Work-item folder named after an issue number in the branch, e.g. 4-tags -> docs/work/4-*
         for folder in phase.work_items(root, branch):
             item_phase = phase.phase_of(folder, root, branch)
-            lines.append(f"- Work item: {os.path.relpath(folder, root)}/ (phase: {item_phase})")
+            lines.append(f"- Work item: {os.path.relpath(folder, root)}/ (phase: {item_phase})"
+                         + (". Don't go on with it: say that it was dropped and why (the Status line in its intent.md)."
+                            if item_phase == "dropped" else ""))
     return lines
 
 

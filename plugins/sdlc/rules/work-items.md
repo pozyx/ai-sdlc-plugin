@@ -27,6 +27,8 @@ parts, and say in one line which branch they switched to or created. They don't 
 **Find it**, before looking for the item's files, because those may exist only there. The search, for a branch here or
 on GitHub: `git branch -a --no-merged origin/<default> --list '<issue#>-*' 'origin/<issue#>-*'` (the same name here and
 on `origin/` is one branch).
+Search the same way for an undo that isn't merged yet: `git branch -a --no-merged origin/<default> --list 'undo-<issue#>-*' 'origin/undo-<issue#>-*'`.
+If there is one, go on with that ("Undoing a merged change" in `${CLAUDE_PLUGIN_ROOT}/other-ways.md`).
 - Already on `<issue#>-*`: stay.
 - On `<default>`: if there are uncommitted changes, ask what to do with them first. Then `git pull --ff-only` and
   search. One branch: `git switch <branch>`. None: stay on `<default>` for now; it has the item's current files, if any.
@@ -34,6 +36,10 @@ on `origin/` is one branch).
   when the current branch has no commits of its own (`git log origin/<default>..HEAD`) or only this item's, like a new
   worktree session's branch; it's then the item's branch, whatever its name. Otherwise ask.
 - Several branches, or a command fails (e.g. the branch is open in another worktree): say so and ask.
+
+**A dropped item** (`intent.md` says `Status: dropped …`): every stage's skill, and "continue", stops here and says when and why it was dropped. How it's taken
+up again: "Dropping an item" in `${CLAUDE_PLUGIN_ROOT}/other-ways.md`. That file also has pausing, undoing a merged change, small and urgent
+changes, and items too big for one PR.
 
 **Create it**, only if still on `<default>`, once the skill's checks have passed and before it writes anything:
 `git switch -c <issue#>-<slug>`, with the slug of the item's folder, or the one chosen for it now. If the name is

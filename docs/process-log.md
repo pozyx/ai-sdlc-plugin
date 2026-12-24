@@ -8,4 +8,3 @@ finds too big for itself stays here, marked "needs its own design", until it get
 Format: `- <date>: <what happened or the idea> (<where: issue, PR, file>)`
 
 ## Open
-- 2026-12-24: `instructions.md` has Claude ask about Auto-fix at every PR; for a task with several PRs one answer should do (pozyx)

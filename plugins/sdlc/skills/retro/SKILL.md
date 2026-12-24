@@ -3,7 +3,7 @@ name: retro
 description: Retrospective on the process - reads the process log, review findings, recent work and auto memory, suggests what to change, add or remove in the sdlc plugin (instructions, rules, skills, hooks, agents) and in the project's CLAUDE.md, rules and profile, triages each memory, applies what the user accepts, and writes a record to docs/retros/. Started by the user after one or more finished work items.
 argument-hint: "[optional: since YYYY-MM-DD] [optional: extra notes files]"
 disable-model-invocation: true
-allowed-tools: Bash(sdlc-retro-gather), Bash(sdlc-retro-gather *)
+allowed-tools: Bash(sdlc-retro-gather), Bash(sdlc-retro-gather *), Bash(sdlc-pr-status *)
 ---
 
 # Retro
@@ -30,8 +30,9 @@ gives is as good an outcome as adding.
    plugin's source is. Then read: every open line of `docs/process-log.md`, each listed `review.md`, every memory file,
    the project's CLAUDE.md files, `.claude/rules/` and `.claude/sdlc.json`, the plugin's own instructions
    (`${CLAUDE_PLUGIN_ROOT}/instructions.md`) and rules (`${CLAUDE_PLUGIN_ROOT}/rules/`), and any extra notes files named
-   in the arguments, only the part in the period. Read the merged PRs' review comments only where a `review.md` points
-   to something worth following up.
+   in the arguments, only the part in the period. Merged PRs: with a `review.md`, read the PR's comments only where that file points
+   to something worth following up. Marked "(no review.md)" (small and urgent changes, undos): read its text and comments, `gh pr view <n> --json title,body` and
+   `sdlc-pr-status <n> --now`, because what its reviews found is nowhere else.
 4. **Diagnose**, following [checklist.md](checklist.md). Every finding needs evidence (a file and line, a PR, a log line);
    a hunch without evidence goes in "Left open", not in the suggestions.
 5. **Suggest.** Rank by how much it would have saved or prevented, most important first. Each suggestion in a few lines:

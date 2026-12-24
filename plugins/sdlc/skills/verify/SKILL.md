@@ -18,6 +18,7 @@ The project's commands, folders and how to start the app come from its profile `
 1. **Find the work item.** If no issue number is given above or in the conversation, ask for it. Find the
    item's branch ("Branch" in `${CLAUDE_PLUGIN_ROOT}/rules/work-items.md`), then look for `docs/work/<n>-*/`. Verify
    never creates a branch: if there's none, nothing has been built.
+   - `intent.md` says `Status: dropped`: say when and why, and stop.
    - No `plan.md`, or one that isn't approved: say so and stop.
    - Not built yet: no commit under the code or test paths (`paths.code`, `paths.tests`; a fix can be in the tests alone)
      since the plan's approval (`git log --oneline <sha>..HEAD -- <code and test paths>`, where `<sha>` is the last commit of `plan.md`:

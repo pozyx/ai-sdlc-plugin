@@ -62,6 +62,12 @@ def issue_number(args: str) -> str:
     return number.group(1) if number else ""
 
 
+def intent_issue(args: str) -> str:
+    """The issue the intent skill was given; an idea can start with a number too ("3 columns in the export")."""
+    number = re.match(r"\s*(?:#(\d+)\b|(\d+)\s*$)", args)
+    return (number.group(1) or number.group(2)) if number else ""
+
+
 def note_start(event: dict, root: str) -> None:
     """Record a started stage for the item its argument names, else the branch's item; drop a note that isn't due."""
     if event.get("agent_id"):
@@ -83,7 +89,7 @@ def note(event: dict, root: str) -> str:
     session = event.get("session_id") or "none"
     stage, args = started_skill(event) or ("", "")
     last = phase.load_session(session)
-    now = phase.advance(root, last, issue_number(args) if stage == "intent" else "")
+    now = phase.advance(root, last, intent_issue(args) if stage == "intent" else "")
     label = now.get("label", "")
     tell = desktop() and bool(label) and label != now.get("told")
     if tell:

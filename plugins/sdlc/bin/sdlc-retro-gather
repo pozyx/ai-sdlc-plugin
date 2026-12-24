@@ -2,7 +2,7 @@
 # Read-only: collect the facts a /sdlc:retro starts from, for the period since a date.
 #   sdlc-retro-gather             since the newest record in docs/retros/ (all history if there is none)
 #   sdlc-retro-gather <YYYY-MM-DD>
-# Prints: the period, the open process-log lines, PRs merged since, work items and their review.md files touched since,
+# Prints: the period, the open process-log lines, PRs merged since (and which have no review.md), work items and their review.md files touched since,
 # commits to the process files (CLAUDE.md files, .claude/, docs/process-log.md, and the sdlc plugin's source when a
 # .claude-plugin/marketplace.json in this repo lists it), and the auto-memory files.
 # Part of the sdlc plugin (on the Bash PATH while it is enabled). It runs without a permission prompt (the retro skill's
@@ -36,9 +36,18 @@ fi
 
 echo
 echo "## PRs merged since $since"
-gh pr list --state merged --search "merged:>=$since" --limit 100 \
-  --json number,title,mergedAt --template '{{range .}}#{{.number}}  {{.mergedAt}}  {{.title}}{{"\n"}}{{end}}' 2>&1 \
-  || echo "(gh failed)"
+# "(no review.md)": what its reviews found is only on the PR (a small or urgent change, an undo, a retro).
+if prs=$(gh pr list --state merged --search "merged:>=$since" --limit 100 --json number,title,mergedAt,headRefName,files); then
+  printf '%s' "$prs" | python3 -c '
+import json, re, sys
+for pr in json.load(sys.stdin):
+    own = any(re.match(r"docs/work/[^/]+/review\.md$", f["path"]) for f in pr.get("files") or [])
+    undo = pr["headRefName"].startswith("undo-")  # it only adds a line to the review.md of what it undoes
+    print("#%s  %s  %s%s" % (pr["number"], pr["mergedAt"], pr["title"], "" if own and not undo else "  (no review.md)"))
+'
+else
+  echo "(gh failed)"
+fi
 
 echo
 echo "## Work items touched since $since (and their review.md)"
