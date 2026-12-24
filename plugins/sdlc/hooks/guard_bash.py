@@ -31,6 +31,8 @@ import worktree  # noqa: E402
 DENY, ASK = "deny", "ask"
 
 
+# Segments that parse() adds where parentheses open and close: a `cd` in between ends with them.
+OPEN, CLOSE = ["cd", "\0("], ["cd", "\0)"]
 SEPARATORS = {";", ";;", "&", "&&", "|", "||", "|&", "(", ")"}
 QUOTED_HEREDOC = re.compile(r"<<-?\s*(['\"])(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 REDIRECTED = "<redirect>"  # stands for the command in a segment that only holds a redirection's file
@@ -106,6 +108,8 @@ def parse(text: str) -> list[list[str]]:
             redirect = True
         elif c in ";&|()\n":
             end_command()
+            if c in "()":
+                result.append(list(OPEN if c == "(" else CLOSE))
             i += 1
         elif c.isspace():
             end_word()
@@ -295,12 +299,19 @@ def names(text: str, name: str) -> bool:
     return re.search(r"(?<![\w.-])" + re.escape(name) + after, text) is not None
 
 
-def folders(parsed: list[list[str]], cwd: str | None, known: dict[str, str]) -> list[str]:
-    """Where a relative path in the command may count from: the session's folder and each folder it cd's into."""
+def folders(parsed: list[list[str]], cwd: str | None, known: dict[str, str], every: bool = False) -> list[str]:
+    """Where a relative path in the command may count from: the session's folder and each folder it cd's into; those in
+    parentheses that are closed again only with every."""
     here = (cwd or "").rstrip("/")
-    found = [here] if here else []
+    found, outside = [here] if here else [], []
     for tokens in parsed:
-        if tokens[0] == "cd" and len(tokens) > 1:
+        if tokens == OPEN:
+            outside.append((here, list(found)))
+        elif tokens == CLOSE:
+            if outside:  # `a)` of a case has no opening one
+                here, before = outside.pop()
+                found = found if every else before
+        elif tokens[0] == "cd" and len(tokens) > 1:
             to = resolve(tokens[1], known)
             here = to if to.startswith(("/", "~")) or not here else f"{here}/{to}"
             found.append(here)
@@ -313,11 +324,30 @@ SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
 
 
 def braces(text: str) -> list[str]:
-    """`{a,b}/c` as the shell reads it: a/c and b/c."""
-    match = re.search(r"(?<!\$)\{([^{}]*,[^{}]*)\}", text)
-    if not match or text.count(",") > 50:
-        return [text]
-    return [t for part in match.group(1).split(",") for t in braces(text[:match.start()] + part + text[match.end():])][:200]
+    """`{a,b}/c` as the shell reads it: a/c and b/c. At most some 200 of them: JSON in a word looks the same."""
+    done, todo = [], [text]
+    while todo and len(done) + len(todo) < 200:
+        text = todo.pop()
+        match = re.search(r"(?<!\$)\{([^{}]*,[^{}]*)\}", text)
+        if match:
+            todo += [text[:match.start()] + part + text[match.end():] for part in match.group(1).split(",")]
+        else:
+            done.append(text)
+    return done + todo
+
+
+def here_filled(command: str, cwd: str | None) -> str:
+    """The command with $PWD and $(pwd) filled in: the session's folder up to the first `cd`; after it "." (the folder it is in
+    then), but kept in an assignment, since it may be used after another `cd`."""
+    moves = re.search(r"(?:^|[\s;&|(])(?:cd|pushd)\s", command)
+    first = moves.start() if moves else len(command)
+
+    def fill(match: re.Match) -> str:
+        if match.start() <= first:
+            return cwd if cwd and not re.search(r"\s", cwd) else "."
+        return match.group(0) if re.search(r"\w=[\"']?$", command[:match.start()]) else "."
+
+    return HERE.sub(fill, command)
 
 
 def writes_to(command: str, targets: list[str], cwd: str | None = None, root: str = "") -> str | None:
@@ -328,14 +358,14 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
     def named(text: str) -> bool:
         return any(names(text, n) for n in targets)
 
-    command = HERE.sub(".", command)
+    command = here_filled(command, cwd)
     if root and not re.search(r"\s", root):
         command = TOP.sub(lambda _: root, command)
     # A second reading with each $(...) as an unknown variable: the first one takes what is in it as a command of its own,
     # which breaks up a path such as $(x)/src/a.
     texts = list(dict.fromkeys([command, SUBSTITUTION.sub("$_unknown", command)]))
     passes, known = [expand(text) for text in texts], variables(command)
-    dirs = list(dict.fromkeys(d for parsed in passes for d in folders(parsed, cwd, known)))
+    dirs = list(dict.fromkeys(d for parsed in passes for d in folders(parsed, cwd, known, True)))
 
     def protects(path: str) -> bool:
         """Is this one of the names in the checkout that holds it, as written or with symlinks followed?"""
@@ -353,7 +383,7 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         if not root:
             return named(command) or any(named(d + "/") for d in dirs)
         # segments() too: it still has the assignments. A value can be a list of paths.
-        words = {part for tokens in [t for text in texts for t in expand(text) + segments(text)] for w in tokens
+        words = {part for tokens in [t for text in texts for t in expand(text) + segments(text) if t not in (OPEN, CLOSE)] for w in tokens
                  for part in resolve(re.sub(r"^[\w-]+\+?=", "", w), known).split() for part in braces(part)}
         return any(protects(d) for d in dirs) or any(
             named(w.replace(root, "")) if "$" in w or "`" in w else any(protects(os.path.join(d, os.path.expanduser(w))) for d in dirs or [root])
@@ -399,7 +429,7 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
             named_args = args
         else:
             continue
-        so_far = folders(parsed[:i], cwd, known)  # a later cd doesn't count, an earlier one may (it can be in a subshell)
+        so_far = folders(parsed[:i], cwd, known)  # a later cd doesn't count, nor one in parentheses that are closed
         for a in named_args:
             look(a, so_far)
     return "yes" if "yes" in found else "maybe" if found else None
@@ -461,12 +491,18 @@ def searched(tokens: list[str]) -> tuple[list[str], int | None] | None:
 
 def runs_into_sealed(command: str, sealed: list[str], cwd: str, root: str) -> str | None:
     """The sealed path that a search from above, or an unquoted glob, would reach without naming it."""
-    known, here = variables(command), cwd
+    known, here, outside = variables(command), cwd, []
 
     def full(path: str) -> str:
         return os.path.normpath(os.path.join(here, os.path.expanduser(resolve(path, known))))
 
     for tokens in expand(command, marked=True):
+        if tokens == OPEN:
+            outside.append(here)
+            continue
+        if tokens == CLOSE:
+            here = outside.pop() if outside else here
+            continue
         if tokens[0] == "cd" and len(tokens) > 1:
             here = full(tokens[1].translate(UNMARK))
             continue
@@ -511,7 +547,7 @@ def check(command: str, sealed: list[str] | None = None, protected: list[str] | 
     command = strip_quoted_heredocs(command)
     # Sealed paths come first: a command that also writes elsewhere must still be denied, not just asked about.
     # Checked on the whole string (redirections) and on the parsed words: bash joins quoted pieces ('.sea''led').
-    words = [t for tokens in expand(command) for t in tokens]
+    words = [t for tokens in expand(command) if tokens not in (OPEN, CLOSE) for t in tokens]
     for path in sealed or []:
         if cfg.segment_named(command, path) or any(cfg.segment_named(t, path) for t in words):
             return DENY, (f"{path} is sealed (sealedPaths in {cfg.PROFILE}): no shell access to it, not even to leave "

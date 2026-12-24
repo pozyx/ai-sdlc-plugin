@@ -167,6 +167,11 @@ BASH = [
     ("S=/tmp/s; cp ~/.claude/plugins/data/m/x $S/x; cat ~/.claude/plugins/cache/m/p/1/y > $S/y", None),
     ("T=~/.claude/plugins/cache/m/p/1; cp $T/a.md docs/", None), ("sed 's/a/b/' ~/.claude/plugins/cache/m/p/1/a > \"$HOME/a\"", None),
     ("cd ~/.claude/plugins/cache/m && cp a /tmp/a", None), ("find ~/.claude/plugins/cache -name x -exec grep y {} +", None),
+    ("(cd ~/.claude/plugins/cache/m && ls); touch lib/x", None), ("(cd ~/.claude/plugins/cache/m && rm x); ls", "deny"),
+    ("(cd ~/.claude/plugins/cache/m; (cd /tmp && ls); rm x)", "deny"), ("N=$(cd ~/.claude/plugins/cache/m && ls | wc -l); touch x", None),
+    ("case $x in a) cd ~/.claude/plugins/cache/m; rm y ;; esac", "deny"),
+    ("S=$PWD; cd ~/.claude/plugins/cache/m && cp a.md $S/", None), ("out=$(pwd); cd ~/.claude/plugins/cache/m && cp f \"$out/\"", None),
+    ("cd ~/.claude/plugins/cache/m && cp /tmp/a $PWD/a", "deny"), ("cd ~/.claude/plugins/cache/m && S=$PWD; cp /tmp/a $S/a", "ask"),
     ("T=~/.claude/plugins/cache/m/p/1; cp a $T/x", "deny"), ("cd ~/.claude/plugins/cache/m && cp /tmp/a a", "deny"),
     ("find ~/.claude/plugins/cache -name x -delete", "deny"), ("find ~/.claude/plugins/cache -name x -exec rm {} +", "deny"),
     ("cp ~/.claude/plugins/cache/m/a $UNKNOWN_PLACE/a", "ask"),  # can't tell where it goes
@@ -185,7 +190,7 @@ BASH_SEARCH = [
     ("grep -rne pat", "deny"), ("grep -rE pat data", "deny"), ("rg --files-with-matches x", "deny"), ("rg --files src", None),
     ("fd -e md", "deny"), ("grep -r x src", None), ("grep -rn data src", None), ("rg data src", None), ("rg -A 3 x src", None), ("grep x src/a.cs", None),
     ("find src -name '*.cs'", None), ("find . -maxdepth 1", None), ("find . -maxdepth 2", "deny"), ("ls", None), ("ls data", None),
-    ("cd src && grep -r x .", None), ("tree -L 1", None), ("cat src/*", None), ("echo '*' \"data/*\"", None),
+    ("cd src && grep -r x .", None), ("(cd src && ls); grep -r x .", "deny"), ("(cd data && ls); grep -r x src", None), ("tree -L 1", None), ("cat src/*", None), ("echo '*' \"data/*\"", None),
     ("grep -r 'x.*' src", None), ("echo x | grep x", None), ("find data/open", None), ("cat data/*.md", None),
 ]
 SEARCH = [
@@ -1455,6 +1460,9 @@ def protected_name_cases():
         (root, "rm $(some-command)/src/a", "ask"), (root, "echo x > `some-command`/src/a", "ask"), (root, "rm {src/a,b}", "ask"),
         (root, "rm {lib,src}/a", "ask"), (root, "touch lib/{a,b}", None), (root, "rm $PWD/a.tmp", None), (root, "rm $(pwd)/lib/src/a", None),
         (root, "find src -name a -exec rm {} +", "ask"), (root, 'cp a "$(mktemp -d)"', None),
+        (root, "S=$PWD; cd src && cp a $S/notes", None), (root, "S=$PWD; cd lib && cp a $S/src/a", "ask"),
+        (root, "echo '" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "' > $OUT", None),  # in time
+        (root, "(cd src && ls); touch lib/x", None), (root, "(cd lib && ls); rm src/a", "ask"), (root, "(cd src; rm a)", "ask"),
         (root, "cd $D/src && rm a", "ask"), (root, "cd $D && rm a", None),
         (root, "F=lib/$x; rm $F", None), (root, f"F={root}/lib/$x; rm $F", None), (root, "FILES='a.tmp b.tmp'; rm $FILES", None), (root, "cp src/a \"$UNKNOWN_PLACE\"", "ask"),
     ]:
@@ -1478,6 +1486,33 @@ def interrupted_stop_cases():
     hook.wait(timeout=10)
     time.sleep(4)
     yield os.path.exists(f"{marker}.on") and not os.path.exists(marker), "      Stop  hook stopped from outside: its tests stop too"
+
+
+def spelling_cases():
+    """Every common way to write a command, times every common way to write a path: a write into a protected folder or an
+    installed copy is always caught, reading from it never. In one process, since these are many."""
+    sys.path.insert(0, HOOKS)
+    import guard_bash
+    root = make_repo("spelling", {"protectedPaths": ["vendor"]})
+    copy = "~/.claude/plugins/cache/m/p"
+    paths = ["vendor", "./vendor", "lib/../vendor", f"{root}/vendor", "$PWD/vendor", "${PWD}/vendor", "$(pwd)/vendor", "`pwd`/vendor",
+             "$(git rev-parse --show-toplevel)/vendor", copy, copy.replace("~", "$HOME")]
+    ends = ["", "/a", "/$x", "/*", "/{a,b}"]
+    writes = ["rm @", "rm lib @", "echo x > @", "echo x >> @", "echo x &> @", "echo x | tee -a @", "mv a @", "mv @ a", "cp a @", "cp a -t @",
+              "cp a --target-directory=@", "install -m 644 a @", "rsync -a a @", "sed -i s/a/b/ @", "touch @", "mkdir -p @", "F=@; rm $F",
+              "F=@; echo x > $F", "for f in @; do rm $f; done", "if true; then rm @; fi", "bash -c 'rm @'", "find @ -delete",
+              "find @ -exec rm {} +", "git rm @", "git checkout -- @", "(cd lib && ls); rm @", "cat <<X > @\nhi\nX"]
+    folder_writes = ["cd @ && rm a", "(cd @; rm a)", "cd @ && cp /tmp/a ."]
+    reads = ["cp @/a /tmp/x", "cp -r @ /tmp/x", "cp @/a lib/", "cp @/a $PWD/lib/", "cp @/a $(pwd)/x", "cp -t lib @/a", "cat @/a > lib/x",
+             "cat @/a >> $PWD/x", "cat @/a 2>/dev/null", "cat @/a | tee lib/x", "sed s/a/b/ @/a > lib/x", "T=@; cp $T/a lib/",
+             "T=@ && S=/tmp/s; cp $T/a $S/", "S=$PWD; cp @/a $S/", "S=$PWD; cd @ && cp a $S/x", "S=$(pwd); cd @; cat a > $S/x",
+             "cd @ && cat a > /tmp/x", "(cd @ && ls); touch lib/x", "rm lib/x; cd @ && ls", "for f in @/*; do cp $f lib/; done",
+             "find @ -exec cat {} +", "bash -c 'cp @/a lib/'", "install -m 644 @/a lib/", "rsync -a @/ lib/"]
+    for shapes, places, caught in ((writes, [p + e for p in paths for e in ends], True), (folder_writes, paths, True), (reads, paths, False)):
+        for shape in shapes:
+            commands = [shape.replace("@", p) for p in places]
+            wrong = [c for c in commands if bool(guard_bash.check(c, [], ["vendor"], root, root)) != caught]
+            yield not wrong, f"{'stop ' if caught else 'None '} Spell {shape} ({len(commands)} paths)" + "".join(f"\n     wrong: {c}" for c in wrong[:5])
 
 
 def signal_cases():
@@ -1561,7 +1596,7 @@ GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
     [started_phase_cases, reopened_verify_cases], [intent_start_cases, same_label_cases], [team_phase_cases], [runner_cases],
-    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [package_cases],
+    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases],
 ]
 failures = 0
 with ThreadPoolExecutor(WORKERS) as groups:  # each group has its own repos; printed in order
