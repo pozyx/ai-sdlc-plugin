@@ -157,14 +157,14 @@ def _tip(root: str, branch_name: str) -> str:
 
 
 def _issue_tips(root: str, num: str) -> list[str]:
-    """The last commits of the issue's branches here (37-slug, feat/37-slug), whichever branch is checked out."""
+    """The last commits of the issue's branches here (37-slug, feat/37-slug), and the one checked out: its new branch may start there."""
     try:
-        r = subprocess.run(["git", "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"], cwd=root,
+        r = subprocess.run(["git", "for-each-ref", "--format=%(HEAD)%(objectname) %(refname:short)", "refs/heads"], cwd=root,
                            capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         return []
-    refs = [line.partition(" ") for line in r.stdout.splitlines()]
-    return [sha for sha, _, name in refs if re.match(rf"(?:issue-)?{num}-", name.split("/")[-1])]
+    refs = [(line[0], *line[1:].split(" ", 1)) for line in r.stdout.splitlines()]
+    return [sha for mark, sha, name in refs if mark == "*" or re.match(rf"(?:issue-)?{num}-", name.split("/")[-1])]
 
 
 def started(root: str) -> dict:
