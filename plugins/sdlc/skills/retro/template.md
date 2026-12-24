@@ -16,6 +16,11 @@
 |---|---|---|---|---|---|
 | 1 | <evidence, linked> | <change / add / remove, where> | <process / project> | <accepted / changed: how / rejected: why> | <commit sha, issue or PR link, or -> |
 
+## For the plugin
+
+<Only when the plugin's source is elsewhere: accepted process changes, one item each: what to change, where, and why, in general words with nothing about this
+project. With the link of the PR or issue once there is one. Otherwise leave this section out.>
+
 ## Memory triage
 
 | Memory | Decision | Where it went |

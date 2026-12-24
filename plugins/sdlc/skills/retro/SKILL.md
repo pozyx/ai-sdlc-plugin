@@ -56,10 +56,10 @@ gives is as good an outcome as adding.
    - Before a change relies on a Claude Code or GitHub feature, check it against the current docs.
    - Process changes go to the plugin's source. If it is in this repo (step 3 says where), edit it there, bump the
      version in its `.claude-plugin/plugin.json` once per retro (projects that install it from git get it by that), and
-     run its hook tests (`python3 <plugin source>/tests/test_hooks.py`) after a change to a hook or a script. In this
+     run its hook tests (`python3 <plugin source>/tests/test_hooks.py`) after a change to a hook or a script. If the source is elsewhere:
+     "Process changes when the plugin's source is elsewhere", below. In this
      session the change is live after `/reload-plugins` only if the session loads the plugin from this checkout; to try
-     a branch's copy, start a session with `claude --plugin-dir <plugin source>`. If the source is elsewhere, open an
-     issue or PR in its repository instead and link it.
+     a branch's copy, start a session with `claude --plugin-dir <plugin source>`.
    - **Evals:** if an accepted change touches something that has an eval (look for `evals/` in the repo and in the plugin's source;
      its README or the plugin's says what it covers), or the model it runs on, say which eval, how long it takes and what it costs, and ask
      whether to run it. Compare with the results recorded there, and record the new ones.
@@ -67,7 +67,8 @@ gives is as good an outcome as adding.
    - Memory: commit each promoted rule as its own topic, then delete the memory file; delete those marked delete.
      Memory lives outside the repo, so only the ones the user said yes to, and update `MEMORY.md` with them.
    - Remove the handled lines from `docs/process-log.md`. A change too big for the retro (it needs its own design) stays
-     there, marked "needs its own design", or goes to the plugin's repository as an issue if the source lives there.
+     there, marked "needs its own design", or goes to the plugin's repository as an issue (with the rules on what may leave the project, and only after a yes: "Process
+     changes when the plugin's source is elsewhere", below).
      GitHub issues in the project are its product backlog, not process.
 9. **Write the record** `docs/retros/<today>.md` (with the branch's suffix, if any) from [template.md](template.md):
    period, inputs, every suggestion with the decision and the commit or issue, the memory triage, the user's view, and
@@ -77,3 +78,27 @@ gives is as good an outcome as adding.
    each suggestion, and the merge approval covers the whole.
 
 Don't fix product bugs in a retro: a bug found on the way gets an issue.
+
+## Process changes when the plugin's source is elsewhere
+
+Never edit the installed copy: the next update replaces it, and a hook denies it. Step 3 says which repository the plugin came from and whether the user can push there.
+
+**In every case:**
+- **The project gets the change now,** where its own files can hold it: a line in its CLAUDE.md or `.claude/rules/` (they add to the plugin's text and win where they
+  differ, except on the merge approval and sealed paths), a setting in its profile. Hooks can't be changed that way. Note next to such a line that it can go once the plugin has the change.
+- **Nothing about the project leaves it.** Most plugin repositories are public. Describe what happened in general words, with an invented example: no names of people,
+  companies or the project, no code, paths, issue texts or links from it. Show the user the exact text before it is sent.
+
+**The user can push there** (the plugin is theirs, or it is their fork): a PR in that repository, made in a local copy and in a **session of its own**, because the review
+gate only covers the repository a session was started in.
+1. The folder of their local copy: step 3 shows it when the plugin is loaded from one; otherwise ask. Without one, offer `gh repo clone <repo> <folder next to this project>`.
+2. Write what is to change to the record's section "For the plugin" (step 9): one item per change, with the reason in general words. Commit it.
+3. Give the user the command that starts it, with full paths: `cd <copy> && claude "Make the changes in the section 'For the plugin' of <the record>. Take over nothing about the project it
+   comes from: general words and invented examples only. Before you push, show me the commit messages and the PR's text in full, and wait for my yes."` That session follows the CLAUDE.md there: a branch, the change, tests, a new version, a review, the PR. The user merges it.
+4. It is a fork, and a change would help everyone: offer the issue below too, in the repository it was forked from.
+
+**The user can't push there:** offer an issue, one per change. Draft it: what got in the way, what would help, the plugin's version. Show title and text in full, and only
+after a clear yes: `gh issue create --repo <repo> --title "…" --body-file <file>`. A no is fine: the change stays in the project only. To change the plugin itself for
+their own needs, they can fork it ("Make it your own" in the plugin's README).
+
+**Not on GitHub, or not known:** keep the text in the record's section "For the plugin", and tell the user.

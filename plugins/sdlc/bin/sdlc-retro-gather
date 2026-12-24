@@ -4,7 +4,8 @@
 #   sdlc-retro-gather <YYYY-MM-DD>
 # Prints: the period, the open process-log lines, PRs merged since (and which have no review.md), work items and their review.md files touched since,
 # commits to the process files (CLAUDE.md files, .claude/, docs/process-log.md, and the sdlc plugin's source when a
-# .claude-plugin/marketplace.json in this repo lists it), and the auto-memory files.
+# .claude-plugin/marketplace.json in this repo lists it; otherwise where it came from and whether the user can push there), and the
+# auto-memory files.
 # Part of the sdlc plugin (on the Bash PATH while it is enabled). It runs without a permission prompt (the retro skill's
 # allowed-tools and the allow rule /sdlc:setup writes), so it must only ever read; the guard hooks ask before any
 # change to it.
@@ -77,7 +78,40 @@ fi
 if [[ -n "$plugin_src" && -d "$plugin_src" ]]; then
   echo "$plugin_src/ in this repo: process changes go there (version in $plugin_src/.claude-plugin/plugin.json)"
 else
-  echo "not in this repo: process changes go to the plugin's own repository as an issue or PR"
+  # An installed copy is in <config>/plugins/cache/<marketplace>/sdlc/<version>/; any other folder is loaded in place.
+  here=$(cd "$(dirname "$0")/.." && pwd -P)
+  if [[ "$here" =~ /plugins/cache/([^/]+)/sdlc/[^/]+$ ]]; then
+    market="${BASH_REMATCH[1]}"
+    repo=$(claude plugin marketplace list --json 2>/dev/null | python3 -c '
+import json, re, sys
+for m in json.load(sys.stdin):
+    if m.get("name") == sys.argv[1]:
+        found = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", m.get("url") or "")
+        print(m.get("repo") or (found.group(1) if found else m.get("url") or m.get("path") or ""))
+' "$market" 2>/dev/null)
+  else
+    market="" # loaded from a folder: its own remote says where it belongs
+    repo=$(git -C "$here" remote get-url origin 2>/dev/null | sed -nE 's#.*github\.com[/:]([^/]+/[^/]+)$#\1#p' | sed 's/\.git$//')
+    echo "a local copy: $here"
+  fi
+  if [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+    echo "the repository $repo${market:+ (marketplace $market)}"
+    if about=$(gh repo view "$repo" --json viewerPermission,visibility,parent); then
+      printf '%s' "$about" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+up = r.get("parent")
+print("you can push there: %s; visibility: %s%s" % ("yes" if r["viewerPermission"] in ("ADMIN", "MAINTAIN", "WRITE") else "no", r["visibility"],
+      "; a fork of %s/%s" % (up["owner"]["login"], up["name"]) if up else ""))
+'
+    else
+      echo "(gh failed: not known whether you can push there)"
+    fi
+  elif [[ -n "$repo" ]]; then
+    echo "not on GitHub: $(printf '%s' "$repo" | sed -E 's#://[^/@]*@#://#')" # without a token in the address
+  else
+    echo "not known where it came from"
+  fi
 fi
 
 echo

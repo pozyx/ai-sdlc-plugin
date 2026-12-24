@@ -442,7 +442,7 @@ def script_cases():
     write(repo, "docs/process-log.md", "# Process log\n\n- 2026-12-12: an idea (x)\n")
     gather = [os.path.join(BIN, "sdlc-retro-gather"), "2026-12-01"]
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**os.environ, **FAKE_PATH}).stdout
-    yield "an idea" in out and "A merged PR" in out and "not in this repo" in out, "      Retro without the plugin's source"
+    yield "an idea" in out and "A merged PR" in out and "a local copy: " in out, "      Retro without the plugin's source"
     marks = [line.endswith("(no review.md)") for line in out.splitlines() if re.match(r"#[789]  2026", line)]
     yield marks == [False, True, True], "      Retro marks the PRs whose reviews are only on the PR"
     write(repo, ".claude-plugin/marketplace.json",
@@ -452,6 +452,38 @@ def script_cases():
     git(repo, "commit", "-q", "-m", "Plugin change")
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**os.environ, **FAKE_PATH}).stdout
     yield "plugins/sdlc/ in this repo" in out and "Plugin change" in out, "      Retro with the plugin's source in the repo"
+    # An installed copy: the marketplace says where it came from, gh whether the user can push there.
+    away = make_repo("retro-away")
+    copy = os.path.join(CONFIG, "plugins", "cache", "mine", "sdlc", "9.9.9", "bin")
+    shutil.copytree(BIN, copy)
+    fake = os.path.join(BASE, "fake-claude")
+    for market, want in [({"name": "mine", "source": "github", "repo": "me/fork"}, "the repository me/fork (marketplace mine)"),
+                         ({"name": "mine", "source": "git", "url": "https://github.com/me/fork.git"}, "the repository me/fork (marketplace mine)"),
+                         ({"name": "mine", "source": "git", "url": "https://git.example.com/me/fork.git"}, "not on GitHub: https://git.example.com"),
+                         ({"name": "mine", "source": "directory", "path": "/x/y"}, "not on GitHub: /x/y"), ({"name": "mine", "source": "git", "url": "https://me:tok3n@git.example.com/a.git"}, "not on GitHub: https://git.example.com/a.git\n"),
+                         ({"name": "other", "repo": "a/b"}, "not known where it came from\n")]:
+        write(fake, "claude", f"#!/bin/sh\necho '{json.dumps([market])}'\n")
+        os.chmod(os.path.join(fake, "claude"), 0o755)
+        out = subprocess.run([os.path.join(copy, "sdlc-retro-gather"), "2026-12-01"], cwd=away, capture_output=True, text=True,
+                             env={**ENV, "PATH": f"{fake}:{FAKE_PATH['PATH']}"}).stdout
+        yield want in out, f"      Retro an installed copy: {want.strip()}"
+    fork = {"parent": {"name": "up", "owner": {"login": "them"}}, "visibility": "PUBLIC"}
+    write(fake, "claude", "#!/bin/sh\necho '[{\"name\": \"mine\", \"repo\": \"me/fork\"}]'\n")
+    loaded = os.path.join(make_repo("retro-copy"), "plugins", "sdlc", "bin")  # loaded from a folder: its remote counts
+    shutil.copytree(BIN, loaded)
+    for where, remote in [(copy, None), (loaded, "git@github.com:me/fork.git"), (loaded, "https://github.com/me/fork")]:
+        if remote:
+            subprocess.run(["git", "remote", "remove", "origin"], cwd=loaded, capture_output=True)
+            git(loaded, "remote", "add", "origin", remote)
+        for right, about, want in [("ADMIN", {**fork}, "push there: yes; visibility: PUBLIC; a fork of them/up"),
+                                   ("READ", {"parent": None, "visibility": "PUBLIC"}, "push there: no; visibility: PUBLIC\n"),
+                                   (None, None, "not known whether you can push there")]:
+            answer = f"echo '{json.dumps({'viewerPermission': right, **about})}'" if about else "exit 1"
+            write(fake, "gh", f'#!/bin/sh\n[ "$1 $2 $3" = "repo view me/fork" ] || exit 1\n{answer}\n')
+            os.chmod(os.path.join(fake, "gh"), 0o755)
+            out = subprocess.run([os.path.join(where, "sdlc-retro-gather"), "2026-12-01"], cwd=away, capture_output=True, text=True,
+                                 env={**ENV, "PATH": f"{fake}:{os.environ['PATH']}"}).stdout
+            yield want in out and "the repository me/fork" in out, f"      Retro {remote or 'installed'}: {want.strip()}"
     mem = os.path.join(CONFIG, "projects", re.sub(r"[^A-Za-z0-9]", "-", repo), "memory")
     write(mem, "a-fact.md", "x")
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**ENV, **FAKE_PATH}).stdout
@@ -1121,6 +1153,53 @@ def intent_start_cases():
     yield bash("i4") == "[intent] #41 next", "      Intent ...then its full title"
 
 
+def small_change_cases():
+    """An intent that turned into a small change: no folder ever comes, so the branch's first commit is the sign."""
+    import phase
+    root = make_repo("phase-small", {})
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "profile")
+    git(root, "update-ref", "refs/remotes/origin/main", "main")
+
+    def step(state, **more):
+        return phase.advance(root, state, **more)
+
+    state = step({}, intent="37")
+    git(root, "switch", "-q", "-c", "37-typo")
+    state = step(state)
+    yield state["label"] == "[intent] #37", "      Small the new branch, no commit yet: still the intent"
+    git(root, "commit", "-q", "--allow-empty", "-m", "Fix the typo")
+    yield step({}) == {} and step({"label": "[intent] #38", "branch": "", "over": ""})["label"] == "[intent] #38", \
+        "      Small only for the issue whose intent this session showed"
+    state = step(state)
+    yield state["label"] == "[small] #37 typo", "      Small its first commit, without a folder"
+    yield step(state) == state, "      Small ...and it stays"
+    grew = step(step(state, intent="37"))
+    yield grew["label"] == "[intent] #37", "      Small it grew: the intent stays while it's discussed, before its file"
+    git(root, "switch", "-q", "main")
+    grew = step(state, intent="37")
+    git(root, "switch", "-q", "37-typo")
+    yield step(grew)["label"] == "[intent] #37", "      Small ...also when the intent started on another branch"
+    git(root, "switch", "-q", "main")
+    yield step(state) == state, "      Small back on the default branch, not merged: the same"
+    git(root, "merge", "-q", "--no-ff", "-m", "Merge", "37-typo")
+    git(root, "update-ref", "refs/remotes/origin/main", "main")
+    yield step(state)["label"] == "[done] #37 typo", "      Small merged and pulled: done"
+    git(root, "commit", "-q", "--allow-empty", "-m", "Not pushed")
+    git(root, "switch", "-q", "37-typo")
+    ahead = step({}, intent="39")  # started on another branch than the one the new branch comes from
+    git(root, "switch", "-q", "main")
+    git(root, "switch", "-q", "-c", "39-other")
+    ahead = step(ahead)
+    yield ahead["label"] == "[intent] #39", "      Small a new branch from unpushed commits has none of its own yet"
+    git(root, "commit", "-q", "--allow-empty", "-m", "Its own")
+    yield step(ahead)["label"] == "[small] #39 other", "      Small ...until its first one"
+    git(root, "switch", "-q", "-c", "37-typo-2", "main")
+    git(root, "commit", "-q", "--allow-empty", "-m", "It grew")
+    write(root, "docs/work/37-typo/intent.md", "# X\n\nStatus: draft\n")
+    yield step({**state, "branch": "37-typo-2"})["label"] == "[intent] #37 typo", "      Small it grew: the folder wins"
+
+
 def same_label_cases():
     """The title and the status line of one session show the same stage after every step."""
     root = make_repo("phase-same", {})
@@ -1723,6 +1802,11 @@ def package_cases():
     scripts = {_text(os.path.join(c, "project.sh")) for c in cases}
     yield len(cases) > 15 and len(scripts) == 1 and "sdlc.json" in scripts.pop(), "      Pkg   every trigger test gets the same project"
     yield all("scaffold_script: project.sh" in _text(os.path.join(c, "case.yaml")) for c in cases), "      Pkg   ...and runs its script"
+    log = os.path.join(PLUGIN, "..", "..", "CHANGELOG.md")  # in the plugin's own repo; an installed copy has none
+    with open(os.path.join(PLUGIN, ".claude-plugin", "plugin.json")) as f:
+        manifest = json.load(f)
+    yield not os.path.exists(log) or f"## {manifest['version']}\n" in _text(log), f"      Pkg   {manifest['version']} is in CHANGELOG.md"
+    yield os.path.isfile(os.path.join(PLUGIN, manifest["icon"])), "      Pkg   the icon exists"
     # `gh issue view --comments` prints the comments without the issue's own text.
     bad = [p for p in os.popen(f"find {PLUGIN} -name '*.md' -not -path '*/evals/*'").read().split()
            if re.search(r"gh issue view[^`\n]*--comments", open(p).read())]
@@ -1749,7 +1833,7 @@ def package_cases():
 GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
-    [started_phase_cases, reopened_verify_cases], [intent_start_cases, same_label_cases], [team_phase_cases], [runner_cases],
+    [started_phase_cases, reopened_verify_cases], [intent_start_cases, small_change_cases, same_label_cases], [team_phase_cases], [runner_cases],
     [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases], [several_projects_cases],
 ]
 failures = 0

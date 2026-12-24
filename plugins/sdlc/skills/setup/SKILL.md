@@ -23,7 +23,7 @@ a newer plugin version needs.
 - Otherwise **setup mode**. First show every proposal at once (step 1), and ask on its own only what is a real choice; the rest is
   accepted in one go. One question per message ("Questions" in the sdlc instructions). Before a write,
   show what will be written: the whole file, or the diff for a file that exists. Merge into existing files; never
-  overwrite, reorder or drop what is there (one exception: going back to solo removes the profile's two team keys).
+  overwrite, reorder or drop what is there (two exceptions: going back to solo removes the profile's two team keys, and a change to a fork replaces the plugin's address).
 - **Explain before asking.** The user may not know the process's terms. Each question first says in plain words what
   the setting is and what it does in this project ("What the settings mean", below), then the proposal and why, then
   the question. A file shown for approval gets a line per key or rule group under it, not just the JSON.
@@ -193,6 +193,9 @@ Merge into it:
 - The plugin for the team: `"enabledPlugins": {"sdlc@<marketplace>": true}`, the marketplace from
   `claude plugin list --json`. If `claude plugin marketplace list` shows that marketplace's source on GitHub or another
   git host, add it under `extraKnownMarketplaces` too.
+  An entry there that names another git host address than the one the plugin was installed from (the user has changed to a fork; never for a plugin from a local
+  folder): propose to replace it, and the address and
+  release in the `@claude` and maintenance workflows with it.
   Say what each teammate does, once per clone, since the committed settings alone install nothing:
   `claude plugin marketplace add <owner>/<repo>`, then `claude plugin install sdlc@<marketplace> --scope project`. A
   marketplace in a local folder is never committed, since its path is the user's own: each person adds it once with

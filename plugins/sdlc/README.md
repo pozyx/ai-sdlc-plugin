@@ -100,7 +100,8 @@ terminal next refreshes it.
 - **What it says:** worked out from the work-item files' `Status` lines. `[intent]`, `[spec]`, `[plan]`,
   `[verify]`, `[review]`: that stage is in progress. `[intent ✓]`, `[spec ✓]`, `[verify ✓]`: that stage is approved and
   the next one hasn't started. `[build]`: the plan is approved and there's no
-  `verify.md` yet. `[approval]` (team mode): the PR waits for a teammate's approval on GitHub. `[done]`: approved for
+  `verify.md` yet. `[dropped]`: the item was dropped. `[small]`: the intent became a small change, shown from its branch's first commit on, and `[done]` once its merge is
+  pulled. `[approval]` (team mode): the PR waits for a teammate's approval on GitHub. `[done]`: approved for
   merge (solo), or merged into the default branch as the last fetch saw it (team; `/sdlc:review-work` merges with
   `--merge`, while a squash or rebase merge done by hand on GitHub leaves the item at `[approval]`).
 - **A started stage shows at once:** when the skill of the stage due next starts, typed by you or by Claude, the title
@@ -238,6 +239,30 @@ They catch forgetting, not malice: `eval`, a script or `gh api` gets past them. 
 reads a whole folder by itself (`tar`, `cp -r`, a test run), and git commands that print old content (`git log -p`, `git show`,
 `git diff`). Keep what must never leak out of the repo. Each hook's docstring lists its known holes.
 
+## Make it your own
+
+**Without changing the plugin:** the project's `CLAUDE.md` and `.claude/rules/` add to the plugin's instructions and win where they differ, for example "commit
+messages are in German" or "no `docs/user-guide.md` here". Commands, folders, guarded paths and approvals are set in the
+[profile](#the-project-profile-claudesdlcjson). Two things a project's text
+can't change: every merge needs its approval, and the rule on sealed paths can't be loosened. Everything else can, the approvals of the other stages included. A rule can't change the hooks: what they
+guard and run is set in the profile, and nothing else about them.
+
+**Your own version:** for other stages, skills or hooks, fork the repository and install your fork instead:
+
+1. Fork [pozyx/ai-sdlc-plugin](https://github.com/pozyx/ai-sdlc-plugin) on GitHub.
+2. In a terminal, in your project: `claude plugin marketplace add <you>/ai-sdlc-plugin`, then `claude plugin update sdlc@ai-sdlc --scope <scope>` (`claude plugin list`
+   shows the scope). It takes the place of the original, and the commands stay the same. Don't remove the old marketplace first: that also takes the plugin out of the
+   project's settings.
+3. Run `/sdlc:setup use my fork` in your projects, so that their settings and workflows point to it.
+4. Raise `version` in `plugins/sdlc/.claude-plugin/plugin.json` with every change of yours, or it doesn't arrive. For the `@claude` and maintenance workflows it also
+   needs a release tag: switch GitHub Actions on in your fork (it is off in a new one), then the merge creates the tag, and `/sdlc:setup` raises the workflows to it. Get later changes of the original with "Sync fork" on GitHub.
+
+Never edit the installed copy: the next update replaces it.
+
+**Improve it from use:** `/sdlc:retro` sorts what you accept into changes for this project only and changes that are useful everywhere. The second kind goes back
+to where your plugin comes from: with write access (your own repository or fork) it prepares a PR there; otherwise it drafts an issue, which is sent only after you have
+seen its text and said yes. Nothing about your project is to go into either; read the text with that in mind.
+
 ## Known limits
 
 - One profile per repo, so one build and one test command, also when the repo holds several projects. What works: a command that runs all their
@@ -253,6 +278,8 @@ reads a whole folder by itself (`tar`, `cp -r`, a test run), and git commands th
   sessions; a change on a branch is tried with `claude --plugin-dir <its copy>`.
 
 ## Developing the plugin
+
+How to propose a change: [CONTRIBUTING.md](https://github.com/pozyx/ai-sdlc-plugin/blob/main/CONTRIBUTING.md).
 
 In a checkout of its repo (the plugin is in `plugins/sdlc/`, listed in `.claude-plugin/marketplace.json`):
 
