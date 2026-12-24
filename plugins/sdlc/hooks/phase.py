@@ -98,14 +98,17 @@ def merged(root: str, branch_name: str = "") -> bool:
     return bool(_in_default(root, branch_name))
 
 
-def small_change(root: str, branch_name: str, shown: str) -> str:
+def small_change(root: str, branch_name: str, state: dict) -> str:
     """'[small] #37 slug' when the intent this session showed turned into a small change, else ''.
 
-    The sign: the issue's branch has a commit of its own and still no folder (an intent is committed with its folder).
+    The sign: the issue's branch has a commit of its own, made since the intent started ("tip"), and still no folder (an intent is
+    committed with its folder). A small change that grew gets an intent on a branch with commits: that one stays an intent.
     Only after "[intent] #37", so a branch that merely starts with a number isn't taken for one."""
-    num = re.fullmatch(r"\[intent\] #(\d+)", shown)
+    num = re.fullmatch(r"\[intent\] #(\d+)", state.get("label", ""))
     own = re.match(r"(?:issue-)?(\d+)-(.+)", branch_name.split("/")[-1])
     if not num or not own or own.group(1) != num.group(1) or _in_default(root, branch_name) is not False:
+        return ""
+    if state.get("tip") == _tip(root, branch_name):
         return ""
     return f"[small] #{own.group(1)} {own.group(2)}"
 
@@ -255,12 +258,12 @@ def advance(root: str, state: dict, intent: str = "") -> dict:
     name = branch(root)
     own = label(root, name)
     if intent and not work_items(root, f"{intent}-"):
-        return {**state, "label": f"[intent] #{intent}", "branch": "", "over": own}
+        return {**state, "label": f"[intent] #{intent}", "branch": "", "over": own, "tip": _tip(root, name) if name else ""}
     if state.get("over") and state["over"] == own:
         return state
     if own:
         return {**state, "label": own, "branch": name, "over": ""}
-    small = small_change(root, name, state.get("label", ""))
+    small = small_change(root, name, state)
     if small:
         return {**state, "label": small, "branch": name, "over": ""}
     last = state.get("branch")

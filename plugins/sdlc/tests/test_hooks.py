@@ -1174,6 +1174,8 @@ def small_change_cases():
     state = step(state)
     yield state["label"] == "[small] #37 typo", "      Small its first commit, without a folder"
     yield step(state) == state, "      Small ...and it stays"
+    grew = step(step(state, intent="37"))
+    yield grew["label"] == "[intent] #37", "      Small it grew: the intent stays while it's discussed, before its file"
     git(root, "switch", "-q", "main")
     yield step(state) == state, "      Small back on the default branch, not merged: the same"
     git(root, "merge", "-q", "--no-ff", "-m", "Merge", "37-typo")

@@ -100,7 +100,8 @@ terminal next refreshes it.
 - **What it says:** worked out from the work-item files' `Status` lines. `[intent]`, `[spec]`, `[plan]`,
   `[verify]`, `[review]`: that stage is in progress. `[intent ✓]`, `[spec ✓]`, `[verify ✓]`: that stage is approved and
   the next one hasn't started. `[build]`: the plan is approved and there's no
-  `verify.md` yet. `[dropped]`: the item was dropped. `[small]`: the intent became a small change, shown from its branch's first commit on. `[approval]` (team mode): the PR waits for a teammate's approval on GitHub. `[done]`: approved for
+  `verify.md` yet. `[dropped]`: the item was dropped. `[small]`: the intent became a small change, shown from its branch's first commit on, and `[done]` once its merge is
+  pulled. `[approval]` (team mode): the PR waits for a teammate's approval on GitHub. `[done]`: approved for
   merge (solo), or merged into the default branch as the last fetch saw it (team; `/sdlc:review-work` merges with
   `--merge`, while a squash or rebase merge done by hand on GitHub leaves the item at `[approval]`).
 - **A started stage shows at once:** when the skill of the stage due next starts, typed by you or by Claude, the title
@@ -252,7 +253,8 @@ guard and run is set in the profile, and nothing else about them.
    shows the scope). It takes the place of the original, and the commands stay the same. Don't remove the old marketplace first: that also takes the plugin out of the
    project's settings.
 3. Run `/sdlc:setup use my fork` in your projects, so that their settings and workflows point to it.
-4. Raise `version` in `plugins/sdlc/.claude-plugin/plugin.json` with every change of yours, or it doesn't arrive. Get later changes of the original with "Sync fork" on GitHub.
+4. Raise `version` in `plugins/sdlc/.claude-plugin/plugin.json` with every change of yours, or it doesn't arrive. For the `@claude` and maintenance workflows it also
+   needs a release tag: switch GitHub Actions on in your fork (it is off in a new one), then the merge creates the tag, and `/sdlc:setup` raises the workflows to it. Get later changes of the original with "Sync fork" on GitHub.
 
 Never edit the installed copy: the next update replaces it.
 
