@@ -229,12 +229,27 @@ def sealed_by_glob(pattern: str, root: str, sealed: list[str], hidden: bool = Fa
     return None
 
 
+def braces(text: str) -> list[str]:
+    """`{a,b}/c` as the shell reads it: a/c and b/c. At most some 200 of them: JSON in a word looks the same."""
+    done, todo = [], [text]
+    while todo and len(done) + len(todo) < 200:
+        text = todo.pop()
+        match = re.search(r"(?<!\$)\{([^{}]*,[^{}]*)\}", text)
+        if match:
+            todo += [text[:match.start()] + part + text[match.end():] for part in match.group(1).split(",")]
+        else:
+            done.append(text)
+    return done + todo
+
+
 def segment_named(text_: str, path: str) -> bool:
     """Does the text name the path, or its last part as a path segment? Catches `cd docs && cat .sealed/x`."""
     if path in text_:
         return True
     last = path.rsplit("/", 1)[-1]
-    return last in re.split(r"[/=:\s'\"]+", text_)
+    if last in re.split(r"[/=:\s'\"]+", text_):
+        return True
+    return "{" in text_ and any(path in t or last in t.split("/") for word in text_.split() if "{" in word for t in braces(word))
 
 
 def config_dir() -> str:

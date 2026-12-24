@@ -375,23 +375,10 @@ TOP = re.compile(r"\$CLAUDE_PROJECT_DIR\b|\$\{CLAUDE_PROJECT_DIR\}|\$\(\s*git re
 SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
 
 
-def braces(text: str) -> list[str]:
-    """`{a,b}/c` as the shell reads it: a/c and b/c. At most some 200 of them: JSON in a word looks the same."""
-    done, todo = [], [text]
-    while todo and len(done) + len(todo) < 200:
-        text = todo.pop()
-        match = re.search(r"(?<!\$)\{([^{}]*,[^{}]*)\}", text)
-        if match:
-            todo += [text[:match.start()] + part + text[match.end():] for part in match.group(1).split(",")]
-        else:
-            done.append(text)
-    return done + todo
-
-
 def places_in(text: str) -> list[str]:
     """The paths in a word: its {a,b} written out. A word with many of them (JSON) stays as it is, with a $ in front: a place
     that can't be told."""
-    return braces(text) if text.count("{") <= 3 else ["$" + text]
+    return cfg.braces(text) if text.count("{") <= 3 else ["$" + text]
 
 
 def here_filled(command: str, cwd: str | None) -> str:
@@ -569,11 +556,12 @@ def runs_into_sealed(command: str, sealed: list[str], cwd: str, root: str) -> st
             continue
         for t in tokens[1:]:
             if any(mark in t for mark in MARKS.values()):
-                hit = cfg.sealed_by_glob(full(t).translate(UNMARK), root, sealed)
-                if hit:
-                    return hit
+                for path in cfg.braces(full(t).translate(UNMARK)):
+                    hit = cfg.sealed_by_glob(path, root, sealed)
+                    if hit:
+                        return hit
         search = searched([t.translate(UNMARK) for t in tokens])
-        for folder in search[0] if search else []:
+        for folder in [f for word in (search[0] if search else []) for f in cfg.braces(word)]:
             # A glob in the folder's own path (`grep -r x d*`): from the part before it.
             fixed = re.split(r"[*?\[]", folder, maxsplit=1)
             start = full(folder) if len(fixed) == 1 else full(fixed[0].rpartition("/")[0] or ".")

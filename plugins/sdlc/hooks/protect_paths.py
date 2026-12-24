@@ -58,7 +58,7 @@ def runs_into_sealed(tool: str, folder: str, patterns: list[str], root: str, sea
     """The sealed path that a Grep or Glob of this folder would reach without naming it."""
     if tool == "Grep":
         return cfg.sealed_below(folder, root, sealed)
-    for pattern in patterns:
+    for pattern in [p for given in patterns for p in cfg.braces(given)]:
         full = os.path.join(folder, pattern)
         if "**" in pattern:
             hit = cfg.sealed_below(re.split(r"[*?\[{]", full, maxsplit=1)[0].rpartition("/")[0] or "/", root, sealed)

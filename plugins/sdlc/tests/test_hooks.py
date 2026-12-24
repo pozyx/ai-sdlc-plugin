@@ -192,6 +192,9 @@ BASH_SEARCH = [
     ("grep -rne pat", "deny"), ("grep -rE pat data", "deny"), ("rg --files-with-matches x", "deny"), ("rg --files src", None),
     ("fd -e md", "deny"), ("grep -r x src", None), ("grep -rn data src", None), ("rg data src", None), ("rg -A 3 x src", None), ("grep x src/a.cs", None),
     ("find src -name '*.cs'", None), ("find . -maxdepth 1", None), ("find . -maxdepth 2", "deny"), ("ls", None), ("ls data", None),
+    ("grep -r x {src,data}", "deny"), ("rg x {src,data}", "deny"), ("cat {src,data}/*/*", "deny"), ("cat {src,data}/private/a.md", "deny"),
+    ("cat data/{open,private}/a.md", "deny"), ("ls -R {src,data}", "deny"), ("find {src,data} -name x", "deny"), ("cat d{ata,oc}/*/*", "deny"),
+    ("grep -r x {src,lib}", None), ("cat {src,data/open}/*", None), ("cat data/{open,other}/b.md", None), ("grep -rE 'a{1,2}' src", None),
     ("cd src && grep -r x .", None), ("(cd src && ls); grep -r x .", "deny"), ("(cd data && ls); grep -r x src", None), ("tree -L 1", None), ("cat src/*", None), ("echo '*' \"data/*\"", None),
     ("grep -r 'x.*' src", None), ("echo x | grep x", None), ("find data/open", None), ("cat data/*.md", None),
 ]
@@ -200,7 +203,9 @@ SEARCH = [
     ("Grep", {"pattern": "x", "path": "src"}, None), ("Grep", {"pattern": "x", "path": "src/a.cs"}, None),
     ("Glob", {"pattern": "**/*.md"}, "deny"), ("Glob", {"pattern": "**/*", "path": "data"}, "deny"),
     ("Glob", {"pattern": "data/*"}, "deny"), ("Glob", {"pattern": "src/**/*.cs"}, None), ("Glob", {"pattern": "*.md"}, None),
-    ("Glob", {"pattern": "**/*.cs", "path": "src"}, None),
+    ("Glob", {"pattern": "**/*.cs", "path": "src"}, None), ("Glob", {"pattern": "{src,data}/**"}, "deny"),
+    ("Glob", {"pattern": "{src,data}/*/*"}, "deny"), ("Glob", {"pattern": "data/{open,private}/*"}, "deny"),
+    ("Glob", {"pattern": "{src,lib}/**/*.{cs,md}"}, None), ("Glob", {"pattern": "data/open/*.{md,txt}"}, None),
 ]
 # Without a profile the project isn't set up: nothing is guarded. A profile that can't be used makes every command ask (fail closed).
 BASH_PROFILES = [
