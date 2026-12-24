@@ -322,21 +322,28 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         """Is this one of the names in the checkout that holds it, as written or with symlinks followed?"""
         path = os.path.join(root, os.path.expanduser(path))
         real = os.path.realpath(path)
-        places = [(path, root), (real, worktree.checkout_of(os.path.dirname(real), root))]
+        folder = os.path.dirname(real)
+        while not os.path.isdir(folder):
+            folder = os.path.dirname(folder)
+        places = [(path, root), (real, worktree.checkout_of(folder, root))]
         return any(cfg.matches(os.path.relpath(p, top).replace(os.sep, "/"), targets) for p, top in places)
 
-    if root:
-        named_somewhere = named(command.replace(root, "")) or any(protects(d) for d in dirs)
-    else:
-        named_somewhere = named(command) or any(named(d + "/") for d in dirs)
+    def named_somewhere() -> bool:
+        if not root:
+            return named(command) or any(named(d + "/") for d in dirs)
+        words = {resolve(re.sub(r"^-[\w-]+=", "", w), known) for tokens in parsed for w in tokens}
+        return any(protects(d) for d in dirs) or any(
+            named(w) if "$" in w or "`" in w else any(protects(os.path.join(d, os.path.expanduser(w))) for d in dirs or [root])
+            for w in words)
+
     found = set()
 
     def look(target: str, dirs: list[str]) -> None:
-        target = resolve(re.sub(r"^-t(?=.)", "", target), known)
+        target = resolve(re.sub(r"^(-t(?=.)|--target-directory=)", "", target), known)
         if "$" in target or "`" in target:
             if named(target):
                 found.add("yes")
-            elif named_somewhere:
+            elif named_somewhere():
                 found.add("maybe")
         elif root:
             if any(protects(os.path.join(d, os.path.expanduser(target))) for d in dirs or [root]):
@@ -356,8 +363,7 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         if cmd in WRITERS or (cmd == "sed" and any(a.startswith("-i") or a.startswith("--in-place") for a in args)):
             named_args = args
         elif cmd in ("cp", "install", "rsync") and args:
-            target_dir = any(a.startswith("-t") or a.startswith("--target-directory") for a in args)
-            named_args = args if target_dir else args[-1:]
+            named_args = (target_folders(args) if cmd != "rsync" else []) or args[-1:]  # rsync's -t is something else
         elif cmd == "find" and "-delete" in args:
             named_args = find_starts(args)
         elif cmd in ("git checkout", "git restore", "git rm", "git mv"):
@@ -368,6 +374,16 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         for a in named_args:
             look(a, so_far)
     return "yes" if "yes" in found else "maybe" if found else None
+
+
+def target_folders(args: list[str]) -> list[str]:
+    """The folder that `cp` or `install` gets with -t or --target-directory, also as `-rt x` or `-tx`."""
+    found = []
+    for a, after in zip(args, args[1:] + [""]):
+        match = re.match(r"(?:--target-directory(?:=|$)|-[abdfilnprsuvxzHLPRTZDcC]*t)(.*)", a, re.S)
+        if match:
+            found.append(match.group(1) or after)
+    return found
 
 
 GREPS = {"grep", "egrep", "fgrep", "zgrep"}

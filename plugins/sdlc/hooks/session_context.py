@@ -70,7 +70,10 @@ def profile_lines(root: str) -> list[str]:
         return [f"- The project profile can't be used: {exc}. The guard hooks ask before every call until it is "
                 "fixed."]
     lines = []
-    if not os.path.isfile(os.path.join(root, cfg.PROFILE)):
+    if not cfg.set_up(root):  # an unattended run
+        lines.append(f"- No project profile ({cfg.PROFILE}), here or on the default branch: no guards, and no tests at the end of "
+                     f"a turn. `/{cfg.plugin_name()}:setup` writes one.")
+    elif not os.path.isfile(os.path.join(root, cfg.PROFILE)):
         lines.append(f"- This checkout has no {cfg.PROFILE}; the hooks use the one on the default branch.")
     if not run("git", "rev-parse", "--git-dir", cwd=root):
         lines.append("- Not a git repository: the process needs one, on GitHub. The tests still run at the end of a turn that "

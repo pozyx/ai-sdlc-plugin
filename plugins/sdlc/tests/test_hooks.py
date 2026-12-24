@@ -1305,6 +1305,7 @@ def set_up_cases():
         yield r.returncode == 0 and r.stdout + r.stderr == "", f"      SetUp no profile, silent: {script} {event.get('tool_name', '')}"
     out = run("session_context.py", {"cwd": BARE, "source": "startup"}, BARE, {"SDLC_UNATTENDED": "1"}).stdout
     yield "# The sdlc process" in out, "      SetUp no profile, unattended run: still gets the process"
+    yield "No project profile" in out and "use the one on the default branch" not in out, "      SetUp ...and is told that nothing guards it"
 
 
 def record_cases():
@@ -1435,6 +1436,11 @@ def protected_name_cases():
         (tree, f"rm {root}/src/a", "ask"), (root, f"rm {tree}/src/a", "ask"), (root, f"cd {tree} && rm src/a", "ask"),
         (tree, "rm src/a", "ask"), (tree, f"rm {root}/a.tmp", None), (root, f"rm {tree}/lib/src/a", None),
         (root, f"rm {link}/src/a", "ask"), (root, f"cd {link} && rm src/a", "ask"), (root, f"rm {link}/a.tmp", None),
+        (root, "cp a --target-directory=src/", "ask"), (root, "cp a --target-directory=db/schema", "ask"), (root, "cp a -tsrc", "ask"),
+        (root, "cp a -t src", "ask"), (root, "cp a --target-directory src", "ask"), (root, "cp src/a --target-directory=lib", None),
+        (root, "cp -rt src a", "ask"), (root, "cp -t lib src/a", None), (root, "rsync -t a src/", "ask"), (root, "rsync -rt src/ lib", None),
+        (tree, f"cp {root}/a \"$UNKNOWN_PLACE\"", None), (tree, f"cp {link}/a \"$UNKNOWN_PLACE\"", None),
+        (tree, f"cp {root}/src/a \"$UNKNOWN_PLACE\"", "ask"), (f"{root}/src", "cp a \"$UNKNOWN_PLACE\"", "ask"),
         (root, "cp a \"$UNKNOWN_PLACE\"", None), (root, f"cp {root}/a \"$UNKNOWN_PLACE\"", None),
         (root, "echo x > notes.md", None), (root, "rm a.tmp", None), (root, f"rm {root}/a.tmp", None), (root, "rm lib/src/a", None),
         (root, "rm src/a", "ask"), (root, f"rm {root}/src/a", "ask"), (root, "cd src && rm a", "ask"), (root, "rm /tmp/src/a", None),
