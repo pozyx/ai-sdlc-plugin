@@ -5,8 +5,20 @@
 script=$1
 here=$(dirname "$0")
 
+# The reviewer agent's limit holds in every project. The hook runs on every shell call, so look whose this one is; in the
+# input a quote inside a text is escaped, so this can only be the key itself.
+reviewer=
+if [ "$script" = reviewer_git_only.py ]; then
+  input=$(cat)
+  case $input in *'"agent_type"'*:code-reviewer\"*) reviewer=yes ;; esac
+  exec <<EOF
+$input
+EOF
+fi
+
 root=${CLAUDE_PROJECT_DIR:-.}
 set_up() {
+  [ -n "$reviewer" ] && return 0
   top=$(git -C "$root" rev-parse --show-toplevel 2>/dev/null) && root=$top
   [ -e "$root/.claude/sdlc.json" ] && return 0
   for ref in refs/remotes/origin/HEAD refs/remotes/origin/main refs/heads/main refs/remotes/origin/master refs/heads/master; do

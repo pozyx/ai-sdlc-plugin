@@ -58,6 +58,7 @@ def parse(text: str) -> list[list[str]]:
     continuations. A redirection's file becomes a segment of its own. ValueError on an unclosed quote."""
     result, current, word, redirect, i = [], [], None, "", 0
     pattern = False  # where a pattern of a `case` stands: its `)` closes no parentheses
+    opened = False  # `case $(...)`: its `in` comes after the parentheses
 
     def end_word() -> None:
         nonlocal word, redirect
@@ -69,11 +70,15 @@ def parse(text: str) -> list[list[str]]:
             word, redirect = None, ""
 
     def end_command() -> None:
-        nonlocal current, redirect, pattern
+        nonlocal current, redirect, pattern, opened
         end_word()
         redirect = ""
         if "case" in current and "in" in current[current.index("case"):]:
-            pattern = True
+            pattern, opened = True, False
+        elif "case" in current:
+            opened = True
+        elif opened and current[:1] == ["in"]:
+            pattern, opened = True, False
         elif current[:1] == ["esac"]:
             pattern = False
         if current:
@@ -245,6 +250,18 @@ def find_starts(args: list[str]) -> list[str]:
     return starts or ["."]
 
 
+def find_places(args: list[str]) -> list[str]:
+    """What a find command acts on: the folders it starts from, and the paths its filters pick (`-path '*/x/*'` is x), but not
+    those they leave out (`-not -path`, `-path x -prune`)."""
+    places = find_starts(args)
+    for i, a in enumerate(args[:-1]):
+        if a in ("-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex") and args[i + 2:i + 3] != ["-prune"] \
+                and (i == 0 or args[i - 1] not in ("-not", "!")):
+            value = args[i + 1].replace("\\", "").translate(UNMARK)
+            places.append(re.sub(r"^(\.?\*)+/?|/?(\.?\*)+$", "", value) or ".")
+    return places
+
+
 def expand(command: str, marked: bool = False) -> list[list[str]]:
     """segments(), with wrappers dropped, and what `bash -c '...'` and `find -exec ...` run checked as commands too."""
     result = []
@@ -269,7 +286,11 @@ def _inner(tokens: list[str], marked: bool) -> list[list[str]]:
                 for a in tokens[i + 1:]:
                     if a in (";", "+"):
                         break
-                    run += find_starts(tokens[1:]) if a == "{}" else [a]
+                    places = find_places(tokens[1:]) if "{}" in a else []
+                    if " " in a:  # a script for `sh -c`
+                        run.append(a.replace("{}", " ".join(places)))
+                    else:
+                        run += [a.replace("{}", p) for p in places] or [a]
                 result.extend(_inner(unwrap(run), marked))
     return result
 
@@ -444,7 +465,7 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         elif cmd == REDIRECTED and args[0] not in HARMLESS_TARGETS and not args[0].isdigit():  # 2>&1 is no file
             named_args = args
         elif cmd == "find" and "-delete" in args:
-            named_args = find_starts(args)
+            named_args = find_places(args)
         elif cmd in ("git checkout", "git restore", "git rm", "git mv"):
             named_args = args
         else:

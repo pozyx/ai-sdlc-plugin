@@ -173,7 +173,9 @@ BASH = [
     ("S=$PWD; cd ~/.claude/plugins/cache/m && cp a.md $S/", None), ("out=$(pwd); cd ~/.claude/plugins/cache/m && cp f \"$out/\"", None),
     ("cd ~/.claude/plugins/cache/m && cp /tmp/a $PWD/a", "deny"), ("cd ~/.claude/plugins/cache/m && S=$PWD; cp /tmp/a $S/a", "ask"),
     ("T=~/.claude/plugins/cache/m/p/1; cp a $T/x", "deny"), ("cd ~/.claude/plugins/cache/m && cp /tmp/a a", "deny"),
-    ("find ~/.claude/plugins/cache -name x -delete", "deny"), ("find ~/.claude/plugins/cache -name x -exec rm {} +", "deny"),
+    ("find ~/.claude/plugins/cache -name x -delete", "deny"), ("find ~ -path '*/.claude/plugins/cache/*' -delete", "deny"),
+    ("find . -path './.github/workflows/*' -delete", "ask"), ("find . -path '*/.github/workflows/*' -exec rm {} +", "ask"),
+    ("find . -path '*/.github/workflows/*' -exec grep x {} +", None), ("find ~/.claude/plugins/cache -name x -exec rm {} +", "deny"),
     ("cp ~/.claude/plugins/cache/m/a $UNKNOWN_PLACE/a", "ask"),  # can't tell where it goes
     ("rm -r tmp && cd .github/workflows && ls", None), ("cd .github/workflows && rm ci.yml", "ask"),  # only an earlier cd counts
     # Names count as whole path segments.
@@ -1403,6 +1405,21 @@ def runner_cases():
         return subprocess.run([shutil.which("sh"), os.path.join(HOOKS, "run.sh"), script], input='{"cwd": "%s"}' % root, text=True,
                               capture_output=True, env={**ENV, "PATH": path, "CLAUDE_PROJECT_DIR": root})
 
+    def reviewer(root, path, **event):
+        event = {"cwd": root, "tool_name": "Bash", "tool_input": {"command": "ls \\n $x `x` \"agent_type\":\"sdlc:code-reviewer\""}, **event}
+        return subprocess.run([shutil.which("sh"), os.path.join(HOOKS, "run.sh"), "reviewer_git_only.py"], input=json.dumps(event),
+                              text=True, capture_output=True, env={**ENV, "PATH": path, "CLAUDE_PROJECT_DIR": root})
+
+    os.symlink(shutil.which("cat"), os.path.join(none, "cat"))
+    yield reviewer(BARE, none, agent_type=REVIEWER).returncode == 2, "block Run   the reviewer agent, no python3, project not set up"
+    yield reviewer(BARE, f"{broken}:{none}", agent_type=REVIEWER).returncode == 3, "block Run   the reviewer agent, python3 fails, not set up"
+    for path in (none, f"{broken}:{none}"):
+        r = reviewer(BARE, path)
+        yield r.returncode == 0 and r.stdout + r.stderr == "", "      Run   ...anyone else there: silent, also when the command names it"
+    r = reviewer(BARE, ENV["PATH"], agent_type=REVIEWER)
+    yield decision(r.stdout) == "deny", "deny  Run   the reviewer agent, all well, not set up"
+    r = reviewer(BARE, ENV["PATH"], agent_type=REVIEWER, tool_input={"command": "git log --format='%h \\n'"})
+    yield r.returncode == 0 and r.stdout == "", "None  Run   ...one git command: its input arrives unchanged"
     for script in ("protect_paths.py", "guard_bash.py", "review_gate.py", "reviewer_git_only.py"):
         r = start(script, REPO, none)
         yield r.returncode == 2 and "python3 isn't installed" in r.stderr, f"block Run   no python3: {script}"
@@ -1465,7 +1482,10 @@ def protected_name_cases():
         (root, "(cd src && ls); touch lib/x", None), (root, "(cd lib && ls); rm src/a", "ask"), (root, "(cd src; rm a)", "ask"),
         (root, "sed -i 's/x/" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "/' lib/a", None),  # in time
         (root, "echo '" + " ".join(['{"a":1,"b":{"c":2,"d":3}}'] * 2000) + "' > $OUT", None),
-        (root, "python3 -c 'run(\"ls > src/a\")'", "ask"), (root, "cd $D/src && rm a", "ask"), (root, "cd $D && rm a", None),
+        (root, "python3 -c 'run(\"ls > src/a\")'", "ask"), (root, "cd $D/src && rm a", "ask"),
+        (root, "find . -path '*/src/*' -delete", "ask"), (root, "find . -name a -path './src/*' -exec rm {} +", "ask"),
+        (root, "find . -regex '.*/src/.*' -delete", "ask"), (root, "find . -path '*/lib/*' -delete", None),
+        (root, "find . -name '*.tmp' -delete", None), (root, "cd $D && rm a", None),
         (root, "F=lib/$x; rm $F", None), (root, f"F={root}/lib/$x; rm $F", None), (root, "FILES='a.tmp b.tmp'; rm $FILES", None), (root, "cp src/a \"$UNKNOWN_PLACE\"", "ask"),
     ]:
         got = decision(run("guard_bash.py", {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
@@ -1503,15 +1523,19 @@ def spelling_cases():
     writes = ["rm @", "rm lib @", "echo x > @", "echo x >> @", "echo x &> @", "echo x | tee -a @", "mv a @", "mv @ a", "cp a @", "cp a -t @",
               "cp a --target-directory=@", "install -m 644 a @", "rsync -a a @", "sed -i s/a/b/ @", "touch @", "mkdir -p @", "F=@; rm $F",
               "F=@; echo x > $F", "for f in @; do rm $f; done", "if true; then rm @; fi", "bash -c 'rm @'", "find @ -delete",
+              "find . -path '@/*' -delete", "find . -type f -path '@' -exec rm {} +", "find . -path @ -exec mv {} /tmp ';'",
+              "find . -path '@/*' -exec bash -c 'rm {}' ';'",
               "find @ -exec rm {} +", "git rm @", "git checkout -- @", "(cd lib && ls); rm @", "cat <<X > @\nhi\nX"]
-    folder_writes = ["(cd @; case $x in a) rm f ;; esac)", "(cd @; case $x in a|b) ls ;; (c) rm f ;; esac)", "(cd @ && ls > a)",
+    folder_writes = ["(cd @; case $x in a) rm f ;; esac)", "(cd @; case $(uname) in Linux) rm f ;; esac)",
+                     "(cd @; case `uname` in L|M) rm f ;; esac)", "(cd @; case $x in a|b) ls ;; (c) rm f ;; esac)", "(cd @ && ls > a)",
                      "(cd @ && ls) | (cd @ && cat > a)", "cd @ && rm a", "(cd @; rm a)", "cd @ && cp /tmp/a ."]
     reads = ["cp @/a /tmp/x", "cp -r @ /tmp/x", "cp @/a lib/", "cp @/a $PWD/lib/", "cp @/a $(pwd)/x", "cp -t lib @/a", "cat @/a > lib/x",
              "cat @/a >> $PWD/x", "cat @/a 2>/dev/null", "cat @/a | tee lib/x", "sed s/a/b/ @/a > lib/x", "T=@; cp $T/a lib/",
              "T=@ && S=/tmp/s; cp $T/a $S/", "S=$PWD; cp @/a $S/", "S=$PWD; cd @ && cp a $S/x", "S=$(pwd); cd @; cat a > $S/x",
              "(cd @ && ls) > lib/x", "N=$(cd @ && ls | wc -l); echo $N > lib/x", "(cd @; case $x in a) ls ;; esac) 2>&1 | tee lib/x",
              "A=$(cd @ && ls); B=$(touch lib/x)", "cd @ && ls 2>&1", "sort < @/a > lib/x", "cd @ && cat a > /tmp/x", "(cd @ && ls); touch lib/x", "rm lib/x; cd @ && ls", "for f in @/*; do cp $f lib/; done",
-             "find @ -exec cat {} +", "bash -c 'cp @/a lib/'", "install -m 644 @/a lib/", "rsync -a @/ lib/"]
+             "find @ -exec cat {} +", "find . -path '@/*' -exec cat {} +", "find . -not -path '@/*' -name x -delete",
+             "find . ! -path '@/*' -name x -delete", "find . -path @ -prune -o -name x -delete", "find . -path '@/*' -exec cp {} lib/ ';'", "bash -c 'cp @/a lib/'", "install -m 644 @/a lib/", "rsync -a @/ lib/"]
     for shapes, places, caught in ((writes, [p + e for p in paths for e in ends], True), (folder_writes, paths, True), (reads, paths, False)):
         for shape in shapes:
             commands = [shape.replace("@", p) for p in places]
