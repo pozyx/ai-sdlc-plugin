@@ -265,7 +265,7 @@ claude plugin validate .                   # the marketplace
 
 The skill trigger tests (does each skill fire on the prompts it should, and only those) are in `evals/`, one folder per
 case. `--scaffold` lets each case write its
-small project first (`project.sh`): without a profile the plugin keeps its skills out of the way, and every test would fail. They cost usage (about $8 for the suite, $2.50 with `--runs 1`), so they run by hand after a skill's `description` changes:
+small project first (`project.sh`): without a profile the plugin keeps its skills out of the way: the tests of what starts one would fail, and the others would prove nothing. They cost usage (about $8 for the suite, $2.50 with `--runs 1`), so they run by hand after a skill's `description` changes:
 
 ```bash
 cd plugins/sdlc && claude plugin eval . --ablation none --no-publish --scaffold -j 5   # add --case <name> for one case

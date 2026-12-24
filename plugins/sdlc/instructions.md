@@ -88,5 +88,5 @@ is unsafe.
 
 The work-item files are the memory, not the conversation: after `/clear`, "continue" picks the work item up from them.
 A branch `<issue#>-<slug>` without a folder in `docs/work/` can be a small or urgent change under way: read its commits, issue and PR before starting an intent.
-"Continue #<n>" also looks for a branch `undo-<n>-*` (an undo under way), and for an item that was paused (the last comment on its issue or a "paused" commit says so):
+"Continue #<n>" also looks for an unmerged branch `undo-<n>-*` (an undo under way), and for an item that was paused (the last comment on its issue or a "paused" commit says so):
 both go on by their section in `${CLAUDE_PLUGIN_ROOT}/other-ways.md`.

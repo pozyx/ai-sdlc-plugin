@@ -40,7 +40,7 @@ Something is broken for users now. Only the user calls a change urgent, never Cl
 ## Undoing a merged change
 
 By a new PR, never by rewriting `<default>`. It gets a code review, the checks and the merge approval, like the short way, but its PR says
-"Refs #<n>", not "Closes #<n>": the merge must not close the issue that step 6 reopens. "Continue #<n>" looks for a branch `undo-<n>-*` too.
+"Refs #<n>", not "Closes #<n>": the merge must not close the issue that step 6 reopens. "Continue #<n>" looks for an unmerged branch `undo-<n>-*` too.
 
 1. **Look first, and say what you find:** does later work build on the change? Did it alter how data is stored?
 2. **Revert** on a branch `undo-<issue#>-<slug>` from an up-to-date `<default>`: `git revert -m 1 --no-commit <merge commit>` (without `-m 1` for a squashed or
