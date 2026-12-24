@@ -1185,6 +1185,15 @@ def small_change_cases():
     git(root, "merge", "-q", "--no-ff", "-m", "Merge", "37-typo")
     git(root, "update-ref", "refs/remotes/origin/main", "main")
     yield step(state)["label"] == "[done] #37 typo", "      Small merged and pulled: done"
+    git(root, "commit", "-q", "--allow-empty", "-m", "Not pushed")
+    git(root, "switch", "-q", "37-typo")
+    ahead = step({}, intent="39")  # started on another branch than the one the new branch comes from
+    git(root, "switch", "-q", "main")
+    git(root, "switch", "-q", "-c", "39-other")
+    ahead = step(ahead)
+    yield ahead["label"] == "[intent] #39", "      Small a new branch from unpushed commits has none of its own yet"
+    git(root, "commit", "-q", "--allow-empty", "-m", "Its own")
+    yield step(ahead)["label"] == "[small] #39 other", "      Small ...until its first one"
     git(root, "switch", "-q", "-c", "37-typo-2", "main")
     git(root, "commit", "-q", "--allow-empty", "-m", "It grew")
     write(root, "docs/work/37-typo/intent.md", "# X\n\nStatus: draft\n")
