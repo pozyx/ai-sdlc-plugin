@@ -1,7 +1,7 @@
 ---
 name: setup
-description: Sets a project up for the sdlc process - the project profile (.claude/sdlc.json), the process permissions and plan folder in .claude/settings.json, .gitignore lines, a CLAUDE.md skeleton, the process docs, the phase in the user's status line, and on GitHub a CI workflow, the Claude review workflow and a ruleset for the default branch. With "check" it only reports what is missing or has drifted. Started by the user, once per project and again after a plugin update.
-argument-hint: "[check | what to change]"
+description: Sets a project up for the sdlc process - the project profile (.claude/sdlc.json), the process permissions and plan folder in .claude/settings.json, .gitignore lines, a CLAUDE.md skeleton, the process docs, the phase in the user's status line, and on GitHub a CI workflow, the Claude review workflow and a ruleset for the default branch. With "check" it only reports what is missing or has drifted; with "remove" it takes the process out of the project again. Started by the user, once per project and again after a plugin update.
+argument-hint: "[check | remove | what to change]"
 disable-model-invocation: true
 allowed-tools: Bash(gh auth status), Bash(gh repo view *), Bash(gh secret list), Bash(gh secret list *), Bash(claude plugin list *), Bash(claude plugin marketplace list)
 ---
@@ -17,12 +17,13 @@ sets that half up. It only adds what is missing, so running it again is safe; th
 a newer plugin version needs.
 
 - `check` in the arguments: **check mode**, step 10 only. Read, report, change nothing.
+- `remove` in the arguments: **take the process out** of the project. Follow [remove.md](remove.md) and nothing below.
 - Any other text is **a requested change**, e.g. `back to solo` or `2 required approvals`. It wins over the profile's
   current value. Setup mode, but ask only what that change needs and leave the other settings alone.
-- Otherwise **setup mode**. Ask before each write, one question per message ("Questions" in the sdlc instructions),
-  and show what will be written: the whole file, or the diff for a file that exists. Merge into existing files; never
+- Otherwise **setup mode**. First show every proposal at once (step 1), and ask on its own only what is a real choice; the rest is
+  accepted in one go. One question per message ("Questions" in the sdlc instructions). Before a write,
+  show what will be written: the whole file, or the diff for a file that exists. Merge into existing files; never
   overwrite, reorder or drop what is there (one exception: going back to solo removes the profile's two team keys).
-  Once the remaining questions are routine, offer **accept the rest as proposed**.
 - **Explain before asking.** The user may not know the process's terms. Each question first says in plain words what
   the setting is and what it does in this project ("What the settings mean", below), then the proposal and why, then
   the question. A file shown for approval gets a line per key or rule group under it, not just the JSON.
@@ -36,7 +37,8 @@ a newer plugin version needs.
 Say it this way, in the user's terms, before asking about one:
 - **Project profile** (`.claude/sdlc.json`): the facts the plugin needs about this project; the hooks, skills and
   agents read it. Committed, so the team shares it.
-- **Build and test commands:** the checks Claude runs. After every turn that changed code, the Stop hook runs the
+- **Build and test commands:** the checks Claude runs. Without anything to build, the build command can be another check, such as a linter or a
+  validation. After every turn that changed code, the Stop hook runs the
   tests and won't let the turn end on red, so they should be quick. It stops them after 280 seconds; a project whose tests
   take over a minute or two gets a quicker command for that hook (`stopTests.command`), and verify still runs them all.
 - **Formatter:** runs on each file right after Claude edits it, so the code keeps the project's style.
@@ -58,7 +60,10 @@ Say it this way, in the user's terms, before asking about one:
 - **The plugin for the team** (`enabledPlugins`): turns the plugin on for everyone who opens the project.
 - **Status line:** the line under the prompt in a terminal; the plugin can add the work item's phase to it.
 - **CI, review workflow, ruleset:** GitHub builds and tests every PR, Claude reviews it, and the default branch only
-  takes PRs that passed both.
+  takes PRs that passed both. PRs from forks and by Dependabot get no secrets from GitHub, so Claude can't review them there: the check passes with
+  a warning, and a person reviews them.
+- **Browser tool** (web apps, optional): lets Claude click through the app in Chrome for `/sdlc:verify`. Without it everything else works;
+  `verify.md` then says which steps nobody ran.
 - **`@claude` on issues** (optional): someone with write access mentions `@claude` on an issue, and Claude does the whole
   work item on GitHub's servers with nobody in the chat, then opens a PR that a person approves. For small, clear items.
   It uses the subscription, and it runs with a token that can write to the repo: start it only on issues you have read.
@@ -80,9 +85,15 @@ Say it this way, in the user's terms, before asking about one:
 
 ## 1. Look (read only)
 
+- **Tools first,** because a missing one stops everything later:
+  - `python3 --version`: 3.9 or newer. Missing or older: say so and **stop here**. The hooks need it, and once the profile exists the guards block
+    every shell and file call without it.
+  - `claude --version`: 2.1.295 or newer. Older: go on, but say that a guard that crashes lets the call through.
+  - Windows without WSL (`uname -s` says `MINGW`, `MSYS` or `CYGWIN`): warn that nobody has tested the plugin there, that WSL is the supported way, and go on.
 - **Repo:** its root, uncommitted changes, `<default>`. **GitHub:** `gh auth status`, then
-  `gh repo view --json nameWithOwner,defaultBranchRef,viewerPermission,visibility`. Without GitHub or `gh`, step 9 is
-  skipped; say so.
+  `gh repo view --json nameWithOwner,defaultBranchRef,viewerPermission,visibility`. **The work-item stages need GitHub:** the intent starts from an
+  issue, and the review ends in a PR. Without a GitHub remote or `gh`, say so at once, and ask: set GitHub up first (proposed), or only the guards and
+  the tests at the end of a turn. Then step 9 is skipped.
 - **What exists:** `.claude/sdlc.json`, `.claude/settings.json`, `.gitignore`, `CLAUDE.md` and its sections, the three
   process docs (step 7), the status line (step 8), `.github/workflows/`, `.github/rulesets/`; on GitHub the rulesets
   (`gh api repos/<owner>/<repo>/rulesets`) and the secret names (`gh secret list`).
@@ -102,6 +113,9 @@ Say it this way, in the user's terms, before asking about one:
   matters, because the Stop hook runs the tests at the end of every turn that changed code. Over two minutes: propose a
   `stopTests.command` that runs a quick part of them (the unit tests, or only what changed). A formatter must be fast
   and take one file.
+- **Several projects in one repo:** there is one profile, so one build and one test command for all of them. Propose a command that runs every
+  project's tests (`make test`, a workspace command, `npm test && (cd api && pytest)`), a quicker `stopTests.command` if that is slow, and all their
+  folders under `paths`. Formatters can differ, by file name. Say that it's a limit: `verify` and the CI always run everything.
 - **Folders:** code (`src/`, `lib/`, `app/`, …) and tests (`tests/`, `test/`, `__tests__/`, or `**/*_test.go` next to
   the code). Add to the code paths the build files that change what the tests run against: solution or project files,
   the toolchain pin, the lockfile. Generated files that reviews and searches skip: migration snapshots, generated
@@ -117,8 +131,11 @@ If the profile names a ruleset, or one covers `<default>`, compare it here ("Com
 live update still to do from an earlier run is something to change, even when all the files are complete.
 
 Then show one message:
-- **Something to add or change:** a table of what exists and what this run would add or change, and how many questions
-  follow.
+- **Something to add or change:** a table with a row per item: what exists, what this run proposes (the value itself, not "to be asked"), and why in a
+  few words. Optional parts (`@claude`, maintenance check, status line, browser tool) are proposed as "no, unless you want it". Mark the rows that are
+  **a real choice**: those the code can't answer (sealed and protected paths, approvals when others have write access, the optional parts). Then ask
+  once: **Accept all**, **Ask me the real choices**, or name what to change. Everything not named counts as accepted; writes on GitHub and the ruleset are
+  still asked for one by one, at their step.
 - **Nothing to add or change:** no table and no list of what was checked, because the settings get overlooked below it.
   Only these three parts, then stop:
   1. One line: "Everything is set up, nothing to change." If something was skipped (e.g. step 9, without GitHub or
@@ -131,12 +148,13 @@ Then show one message:
 ## 2. Branch
 
 The setup's files are a change like any other. On `<default>` with a clean tree: `git switch -c sdlc-setup`.
+Installing the plugin at project scope leaves `.claude/settings.json` uncommitted: that change belongs to the setup, so take it along, and the tree
+counts as clean.
 Otherwise say which branch you're on and ask whether the changes go there.
 
 ## 3. The profile `.claude/sdlc.json`
 
-Propose the whole file from step 1. Leave out a key you couldn't settle rather than guess. Ask only what the code
-can't tell, one question per message:
+Write the file as accepted in step 1. Leave out a key you couldn't settle rather than guess. Ask only what is still open, one question per message:
 - `sealedPaths`: is there anything Claude must never open, list or name (an answer key, a folder of customer data)?
   Default: none. The hooks then deny every tool on it, every session is told, and step 4 adds deny rules.
 - `protectedPaths`: anything whose edits should ask first (generated or vendored code, infrastructure)? Default: none.
@@ -174,7 +192,9 @@ Merge into it:
   `Read(./**/*.db)`). The hooks enforce more than these; the rules make the intent visible in `/permissions`.
 - The plugin for the team: `"enabledPlugins": {"sdlc@<marketplace>": true}`, the marketplace from
   `claude plugin list --json`. If `claude plugin marketplace list` shows that marketplace's source on GitHub or another
-  git host, add it under `extraKnownMarketplaces` too, so teammates are offered it when they trust the folder. A
+  git host, add it under `extraKnownMarketplaces` too.
+  Say what each teammate does, once per clone, since the committed settings alone install nothing:
+  `claude plugin marketplace add <owner>/<repo>`, then `claude plugin install sdlc@<marketplace> --scope project`. A
   marketplace in a local folder is never committed, since its path is the user's own: each person adds it once with
   `claude plugin marketplace add <path> --scope local`.
 
@@ -197,7 +217,8 @@ which subagent to use) cost always-on context twice: point them out, and remove 
 ## 7. Process docs
 
 Copy the missing ones from `${CLAUDE_PLUGIN_ROOT}/templates/docs/`: `docs/process-log.md`, `docs/features.md`,
-`docs/user-guide.md`. For an app that already does things, offer to draft `docs/features.md` from the code instead of
+`docs/user-guide.md`. The last two fit an app. A library, a command-line tool or a plugin often has a README that does their job: propose to skip them then,
+and write in CLAUDE.md that the README is the product doc. For an app that already does things, offer to draft `docs/features.md` from the code instead of
 the bare template (one section per area: the rules, limits and messages a user meets; `Status: draft`), and the user
 guide from the UI. The user reviews the drafts like any other. `docs/work/` and `docs/retros/` appear with the first
 work item and the first retro.
@@ -233,6 +254,13 @@ committed). Look for an existing `statusLine` in `~/.claude/settings.json`, `.cl
 - After a write, the status line picks it up at its next refresh. If the phase doesn't appear on a work-item branch,
   run the stub by hand with `echo '{"cwd": "'$PWD'"}' | '<stub>'` to see what it prints.
 
+## 8a. Browser tool (web apps only, optional)
+
+If step 1 found a web UI: is a browser tool there already (Claude in Chrome, or an MCP server such as `chrome-devtools`)? Then only say so. If not, and
+the user wants one, offer Chrome's own tool, for this user in this project. It needs Chrome and Node.js; under WSL, a Chrome inside WSL:
+`claude mcp add --scope local chrome-devtools -- npx -y chrome-devtools-mcp@1.17.0 --isolated --usageStatistics=false`
+(`--isolated`: a fresh browser profile, never the user's own). It is there from the next session on. An API or anything else without a UI doesn't need it.
+
 ## 9. GitHub (skipped without GitHub or `gh`)
 
 1. **CI.** If no workflow runs the build and tests on pull requests, offer
@@ -240,18 +268,26 @@ committed). Look for an existing `statusLine` in `~/.claude/settings.json`, `.cl
    also written to the profile), `<default>`, the build and test commands, and the stack's toolchain setup steps, each
    action at its latest major version (`gh api repos/<owner>/<action>/releases/latest`). If a CI exists, put its test
    job's check name in the profile instead.
+   - **Several jobs** (a matrix, a separate lint job): the profile and the ruleset name one check. Propose a last job that waits for the others:
+     `needs: [<jobs>]`, `if: always()`, and a step that fails unless every `needs.<job>.result` is `success`. Without `if: always()` it would be
+     skipped after a failure, and GitHub counts a skipped check as passed.
+   - **Slow jobs** (Mac or Windows machines, long end-to-end tests): propose to run them on `<default>` after a merge, not on every PR, and to
+     leave them out of that last job.
 2. **Claude review.** `${CLAUDE_PLUGIN_ROOT}/templates/github/claude-code-review.yml` →
-   `.github/workflows/claude-code-review.yml`; if a different one exists, show the diff and ask. It reviews every
+   `.github/workflows/claude-code-review.yml`; leave out the template's first comment; if a different one exists, show the diff and ask. It reviews every
    push to a PR with the `code-review` plugin and fails when that push got no review. Its check is `claude-review`
    (`github.reviewCheck`, also written to the profile). It needs the Claude GitHub app and the secret
    `CLAUDE_CODE_OAUTH_TOKEN`. If `gh secret list` doesn't show the secret, the user runs `/install-github-app` in the
    `claude` CLI (it also offers the `@claude` workflow), or `claude setup-token` and then
    `gh secret set CLAUDE_CODE_OAUTH_TOKEN` in their own terminal.
+   **Before the PR, have the user confirm that the app covers this repo**: on https://github.com/apps/claude, "Configure", the account, "Repository access".
+   You can't read it with `gh`, and without it the PR's review check is red ("Claude Code is not installed on this repository").
 
    **`@claude` on issues** (optional, same app and secret): ask whether they want it. If yes, fill in
    `${CLAUDE_PLUGIN_ROOT}/templates/github/claude.yml` → `.github/workflows/claude.yml` as its first comment says, and leave that
    comment out; the file from `/install-github-app` has the same name, so show the diff. The plugin's address comes
-   from `claude plugin marketplace list`; a marketplace in a local folder can't work on GitHub: say so and skip this. Then ask about one security setting
+   from `claude plugin marketplace list`, and `{{pluginTag}}` is the release to run: `v<version>` of the installed plugin, if
+   `git ls-remote --tags <address>` has it, else the newest one there (none: say so and skip this). It stays at that release until setup changes it; a marketplace in a local folder can't work on GitHub: say so and skip this. Then ask about one security setting
    on its own, `restrict_untrusted_prs`: on a PR by someone without write access, the action blocks every command that runs
    its code. It counts Claude as such, so when asked for a change on a PR it opened, Claude couldn't build or test. The template
    turns that off for Claude's own PRs only (proposed). The risk that remains: such a PR may carry code that a stranger's
@@ -273,9 +309,11 @@ committed). Look for an existing `statusLine` in `~/.claude/settings.json`, `.cl
 3. **Commit and PR.** Commit the setup's files on the branch (ask first). Offer the PR: `sdlc:code-reviewer` reviews the
    branch first (the review gate holds `gh pr create` until a review covers it), then push and `gh pr create`. Pushing
    workflow files needs the `workflow` scope on the `gh` token. Wait for the checks with `sdlc-pr-status <n>`. The merge
-   is the user's call. When a ruleset already covers `<default>` and this run changes it, do 9.4 before this commit: the
+   is the user's call. **Once it is merged in this session** (by you on their word, or they say so), go on by yourself: `git switch <default>`, `git pull`,
+   wait for the CI run on `<default>`, then 9.4. A second `/sdlc:setup` is only for a merge that comes later. When a ruleset already covers `<default>` and this run changes it, do 9.4 before this commit: the
    changed file goes in this PR, and a loosening goes live before the PR is opened.
-4. **Ruleset**, once the CI and review checks have run on `<default>`: in a new project after the setup PR is merged, on
+4. **Ruleset**, once the CI check has run on `<default>` and the review check on a PR (it runs only there; the setup PR's own counts, also with its
+   warning that a PR which adds the workflow isn't reviewed): in a new project after the setup PR is merged, on
    a re-run at once. If they haven't run yet, say so and stop: running `/sdlc:setup` again picks it up. Follow
    [ruleset.md](ruleset.md): how to fill the file from `${CLAUDE_PLUGIN_ROOT}/templates/github/ruleset.json`, what to show before each write, and the order of the live change and
    the PR. Read it only when there is a ruleset to create, change or compare.
@@ -288,7 +326,8 @@ Finish with a short list: what was written, what was skipped and why, and what t
 Read only: no writes, and no questions until the report is done (the `gh api` reads may still ask for permission:
 `gh api` is on the ask list). Report a table with one row per item: **ok**, **missing**, **drift** (differs from what
 setup would write) or **off** (a guard that doesn't run, and why), and what to do about it.
-- **Tools:** `python3`, `git`, `gh` and `gh auth status`; each profile command on the PATH.
+- **Tools:** `python3` (3.9 or newer), `claude` (2.1.295 or newer), `git`, `gh` and `gh auth status`; each profile command on the PATH; a browser tool
+  when `app` is a web UI (**off** without one, it's optional).
 - **Profile:** valid JSON, only known keys (a misspelt key is ignored without a word), a test command (without one the
   Stop hook is off), the `paths` exist (sealed paths: not checked, since naming one is denied; say so), `app` set
   when the app has a UI or API (without it `/sdlc:verify` can't smoke-test), the GitHub names and id set (a new
@@ -307,6 +346,9 @@ setup would write) or **off** (a guard that doesn't run, and why), and what to d
   maintenance workflow the same way (not there: **off**; its schedule and checks are the project's choice: report them, they
   aren't drift), and whether its label exists; the secret
   by name; the live ruleset against `<default>`'s file and profile ("Compare" in [ruleset.md](ruleset.md)).
+- **Release in the workflows:** the tag that `claude.yml` and `claude-maintenance.yml` clone, against the installed plugin's version. Older:
+  **drift**; a re-run offers the newer one, with a link to what changed (`https://github.com/<owner>/<repo>/releases`). Without a tag (a file from
+  before 0.10): it runs whatever is newest, so propose the pinned form.
 - **The plugin:** its version (`${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`) and where it loads from.
 
 End with the number of items to fix, and that `/sdlc:setup` proposes exactly those.

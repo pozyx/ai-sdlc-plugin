@@ -31,13 +31,26 @@ jobs:
       issues: read
       id-token: write
 
+    env:
+      # GitHub gives no secrets to PRs from forks and by Dependabot, so Claude can't review them. The job then passes with a
+      # warning: as a required check it would otherwise block them for good. Never solve this with pull_request_target, which would
+      # hand the secrets to a run on a stranger's code.
+      NO_SECRETS: ${{ github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]' }}
+
     steps:
+      - name: Say that Claude can't review this PR
+        if: env.NO_SECRETS == 'true'
+        run: |
+          echo "::warning::Not reviewed by Claude: GitHub gives no secrets to PRs from forks and by Dependabot. Review it yourself before the merge, e.g. with the sdlc:code-reviewer agent on a checkout of the PR."
+
       - name: Checkout repository
+        if: env.NO_SECRETS != 'true'
         uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Note when this run started
+        if: env.NO_SECRETS != 'true'
         id: start
         run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
@@ -45,6 +58,7 @@ jobs:
       # open thread, on every push. A step of its own, not a `gh api` command Claude may run: an "ask" rule for that in
       # the project's .claude/settings.json wins over --allowedTools, and here nobody can answer it.
       - name: List Claude's earlier inline comments
+        if: env.NO_SECRETS != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -55,6 +69,7 @@ jobs:
           echo "$(wc -l < claude-earlier-comments.jsonl) earlier inline comments by Claude"
 
       - name: Run Claude Code Review
+        if: env.NO_SECRETS != 'true'
         id: claude-review
         uses: anthropics/claude-code-action@v1
         env:
@@ -79,6 +94,7 @@ jobs:
 
       # A green check must mean that this push was reviewed, so only comments posted during this run count.
       - name: Check that the review was posted
+        if: env.NO_SECRETS != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

@@ -1277,7 +1277,7 @@ def gap_cases():
     yield "- PR #9 (open): Tags; closes #37 Tags" in out, "      Start the branch's PR named"
 
     known = {"ciCheck", "reviewCheck", "defaultBranch", "setup", "build", "test", "requiredApprovals", "lastPushApproval",
-             "commands", "marketplaceUrl", "plugin", "cron", "checks",
+             "commands", "marketplaceUrl", "pluginTag", "plugin", "cron", "checks",
              "entityNumber", "description"}  # the last two: claude-code-action's own, in branch_name_template
     for path in sorted(glob.glob(os.path.join(PLUGIN, "templates", "**", "*"), recursive=True)):
         if not os.path.isfile(path):
@@ -1610,6 +1610,47 @@ def root_plugin_cases():
         yield decision(r.stdout) == want, f"{str(decision(r.stdout)):5} Root  {cmd}"
 
 
+def template_cases():
+    """The workflow templates that /sdlc:setup fills in."""
+    folder = os.path.join(PLUGIN, "templates", "github")
+    texts = {name: open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder)}
+    for name in ("claude.yml", "claude-maintenance.yml"):
+        text = texts[name]
+        yield "--branch '{{pluginTag}}'" in text and "plugin_marketplaces: '${{ runner.temp }}/sdlc-plugin'" in text, \
+            f"      Tmpl  {name}: the plugin comes from a fixed release"
+        yield text.index("Get the sdlc plugin") < text.index("anthropics/claude-code-action"), f"      Tmpl  {name}: fetched before it's used"
+    rules = re.findall(r"Bash\((git [^)]*)\)", texts["claude.yml"])
+    yield "git branch *" not in rules and "git branch -a *" not in rules and "git branch --list *" in rules, \
+        "      Tmpl  claude.yml: git branch may list, not delete"
+    steps = re.split(r"\n      - name: ", texts["claude-code-review.yml"])[1:]
+    yield all("if: env.NO_SECRETS " in step for step in steps) and "pull_request_target:" not in texts["claude-code-review.yml"], \
+        "      Tmpl  claude-code-review.yml: every step knows PRs without secrets"
+
+    # What the allow rules rest on: git refuses to delete together with these.
+    repo = make_repo("tmpl-branch")
+    git(repo, "branch", "keep")
+    for args in ("--list keep -D", "--show-current -D keep", "-a --no-merged main -D keep"):
+        subprocess.run(["git", "branch", *args.split(), "keep"], cwd=repo, capture_output=True, env=ENV)
+        yield bool(git(repo, "branch", "--list", "keep")), f"      Tmpl  git branch {args}: deletes nothing"
+
+
+def several_projects_cases():
+    """A repo with two projects: one test command for both, whichever changed."""
+    mark = os.path.join(BASE, "two-ran")
+    root = make_repo("two", {"commands": {"test": f"echo x >> {mark}; sh web/test.sh && sh api/test.sh"},
+                             "paths": {"code": ["web/src/", "api/src/"], "tests": ["web/test.sh", "api/test.sh"]}})
+    write(root, "web/test.sh", "exit 0")
+    write(root, "api/test.sh", "! grep -q bug api/src/a.py")
+    write(root, "api/src/a.py", "bug")
+    out = run("stop_tests.py", {"cwd": root}, root).stdout
+    yield json.loads(out or "{}").get("decision") == "block", "block Stop  two projects: red in the second"
+    write(root, "api/src/a.py", "ok")
+    yield run("stop_tests.py", {"cwd": root}, root).stdout == "", "      Stop  ...green"
+    write(root, "docs/a.md", "x")
+    run("stop_tests.py", {"cwd": root}, root)
+    yield open(mark).read().count("x") == 2, "      Stop  ...a change outside both: not run again"
+
+
 def package_cases():
     """The plugin's own files fit together."""
     with open(os.path.join(PLUGIN, ".claude-plugin", "plugin.json")) as f:
@@ -1637,7 +1678,7 @@ def package_cases():
     yield hooks["SubagentStop"][0]["matcher"] == f"^{REVIEWER}$", "      Pkg   review_record matches the plugin's reviewer"
     for folder in ("skills", "agents"):
         for path in sorted(os.popen(f"find {os.path.join(PLUGIN, folder)} -name '*.md'").read().split()):
-            if os.path.basename(path) in ("CLAUDE.md", "template.md", "checklist.md", "ruleset.md"):
+            if os.path.basename(path) in ("CLAUDE.md", "template.md", "checklist.md", "ruleset.md", "remove.md"):
                 continue
             text = open(path).read()
             front = re.match(r"---\n(.*?)\n---\n", text, re.S)
@@ -1668,7 +1709,7 @@ GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
     [started_phase_cases, reopened_verify_cases], [intent_start_cases, same_label_cases], [team_phase_cases], [runner_cases],
-    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases],
+    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases], [several_projects_cases],
 ]
 failures = 0
 with ThreadPoolExecutor(WORKERS) as groups:  # each group has its own repos; printed in order

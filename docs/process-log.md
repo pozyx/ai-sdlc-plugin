@@ -8,16 +8,4 @@ finds too big for itself stays here, marked "needs its own design", until it get
 Format: `- <date>: <what happened or the idea> (<where: issue, PR, file>)`
 
 ## Open
-- 2026-12-24: the first run of `/sdlc:setup` in a new GitHub project (this repo, 0.8.0):
-  - it planned about 13 questions, one by one, though most have an obvious answer; "accept the rest" comes too late. Show all proposals first, and ask only the real choices
-  - step 2 expects a clean tree, but installing the plugin at project scope always leaves `.claude/settings.json` uncommitted
-  - the profile holds one CI check name; nothing says what to do when the CI has several jobs (here: a last job that waits for the others)
-  - nothing on slow jobs, such as Mac machines, that shouldn't hold a PR
-  - step 7 assumes an app: a library, a command-line tool or a plugin may have a README instead of `docs/features.md` and `docs/user-guide.md`
-  - nothing says that `commands.build` can be a validation or lint command when there is nothing to build
-  - public repo: PRs from forks get no secrets, so the review check probably fails on every outside contribution (to check in GitHub's docs)
-  - for the review workflow, step 9.2 doesn't say whether the template's first comment is copied; for the other two it says to leave it out
-  - the first PR's review check was red: the Claude app wasn't installed for this repo. Setup only mentions the app; it should have the user confirm it before the PR
-  - step 9.4 waits until the review check has run on the default branch, but that workflow runs only on PRs
-  - after the setup PR is merged in the same session, setup should go on with the ruleset by itself; a second run is only for people who merge later (pozyx)
 - 2026-12-24: `instructions.md` has Claude ask about Auto-fix at every PR; for a task with several PRs one answer should do (pozyx)

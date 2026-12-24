@@ -5,7 +5,7 @@
 # - {{checks}}: what to look for: packages, todos, tests, and any check of the project's own in words.
 # - {{setup}}: the steps that install the stack's toolchain and the project's dependencies.
 # - {{commands}}: the allow rules for the stack's package checks, e.g. Bash(npm outdated *),Bash(npm audit *).
-# - {{marketplaceUrl}} and {{plugin}}: as in claude.yml.
+# - {{marketplaceUrl}}, {{pluginTag}} and {{plugin}}: as in claude.yml.
 # Only these are filled in: ${{ ... }} is GitHub's own syntax. It needs the secret CLAUDE_CODE_OAUTH_TOKEN.
 
 name: Claude Maintenance
@@ -33,6 +33,11 @@ jobs:
 
 {{setup}}
 
+      # A fixed release: the plugin runs here with this job's tokens, so a newer one comes in only when someone changes this line.
+      # Outside the working folder, where a PR's own files can't take its place.
+      - name: Get the sdlc plugin
+        run: git clone --quiet --depth 1 --branch '{{pluginTag}}' '{{marketplaceUrl}}' "$RUNNER_TEMP/sdlc-plugin"
+
       - name: Run Claude Code
         uses: anthropics/claude-code-action@v1
         env:
@@ -43,7 +48,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The job's own token, with the permissions above. Without this line it would be the Claude app's, which can write code.
           github_token: ${{ github.token }}
-          plugin_marketplaces: '{{marketplaceUrl}}'
+          plugin_marketplaces: '${{ runner.temp }}/sdlc-plugin'
           plugins: '{{plugin}}'
           prompt: '/sdlc:maintenance publish {{checks}}'
           claude_args: >-

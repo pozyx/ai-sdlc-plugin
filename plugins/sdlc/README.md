@@ -20,7 +20,7 @@ It is used and tried out in [ai-sdlc-playground](https://github.com/pozyx/ai-sdl
 | `/sdlc:review-work <n>` | Runs `sdlc:code-reviewer`, triages its findings with you, opens the PR, waits for the checks, writes `review.md`, merges on your approval (team mode: after a teammate's approval on GitHub and your go-ahead) |
 | `/sdlc:retro` | Reads the process log, reviews, recent work and auto memory; suggests what to change, add or remove; applies what you accept |
 | `/sdlc:maintenance` | Looks for outdated packages, leftover TODOs and missing tests, and keeps the findings in one issue; changes no code. Usually [on a schedule](#maintenance-check) |
-| `/sdlc:setup` | Sets a project up for the process; `/sdlc:setup check` reports what is missing or has drifted, `/sdlc:setup <what to change>` changes a setting (e.g. `back to solo`) |
+| `/sdlc:setup` | Sets a project up for the process; `/sdlc:setup check` reports what is missing or has drifted, `/sdlc:setup <what to change>` changes a setting (e.g. `back to solo`), `/sdlc:setup remove` takes the process out again |
 | agents | `sdlc:code-reviewer` (read-only, git only), `sdlc:test-writer` (tests from ACs, red first), `sdlc:codebase-explorer` (cheap "where is" lookups) |
 | hooks | See [Hooks](#hooks) |
 | `bin/` | `sdlc-pr-status <pr>` (waits for a PR's checks, then shows results, failed logs and comments), `sdlc-retro-gather [date]` (the facts a retro starts from), `sdlc-statusline [--then '<cmd>']` (the work item's phase for the status line, on a line above the user's own; settings point at the stub `${CLAUDE_PLUGIN_DATA}/sdlc-statusline` that the SessionStart hook keeps up to date, because a status line doesn't get `bin/` on its PATH) |
@@ -42,7 +42,7 @@ The hooks (review gate, tests before a turn ends, guards) stay on. Use it for sm
 only at the end. With a browser tool in the workflow (an MCP server in `--mcp-config`, limited to `localhost`), the smoke
 test runs too; without one, the PR lists its steps as not run.
 
-`/sdlc:setup` offers the workflow for it (`templates/github/claude.yml`, for `claude-code-action`): it loads the plugin, sets
+`/sdlc:setup` offers the workflow for it (`templates/github/claude.yml`, for `claude-code-action`): it loads the plugin at a fixed release, sets
 the variable, turns background tasks off, checks out the full history, installs the project's tools, and allows the
 commands a run needs, because the allow rules in `.claude/settings.json` don't count in a folder nobody has marked as trusted.
 
@@ -104,11 +104,12 @@ terminal next refreshes it.
 ## Requirements
 
 - Claude Code 2.1.295 or newer, `python3` 3.9 or newer (the hooks), `git`.
-- For the PR stages: a GitHub repository and the GitHub CLI (`gh`), signed in.
+- A GitHub repository and the GitHub CLI (`gh`), signed in: a work item starts from an issue and ends in a PR. Without GitHub only the guards and
+  the tests at the end of a turn are of use.
 - A team (`github.requiredApprovals` 1 or more) needs someone other than the PR's author with write access to the
   repo: GitHub never counts the author's own approval.
 - Optional: the [Claude GitHub app](https://github.com/apps/claude) with a review workflow (from `/sdlc:setup`), and
-  browser tools for the smoke test.
+  for a web app a browser tool for the smoke test (setup offers Chrome's; needs Chrome and Node.js).
 
 ## Install
 
@@ -120,7 +121,8 @@ From GitHub, in Claude Code:
 ```
 
 or in one step: `/plugin install sdlc --marketplace pozyx/ai-sdlc-plugin`. For a team, commit the marketplace and the plugin
-in the project's `.claude/settings.json`, so everyone who trusts the folder is offered it:
+in the project's `.claude/settings.json` (`/sdlc:setup` does it). That turns the plugin on for everyone who has it, but installs nothing: each person
+runs the two commands above once per clone.
 
 ```json
 {
@@ -130,6 +132,20 @@ in the project's `.claude/settings.json`, so everyone who trusts the folder is o
 ```
 
 Then run `/sdlc:setup` once in the project.
+
+## Update
+
+`/plugin update sdlc@ai-sdlc`, then a new session. Afterwards `/sdlc:setup check` shows what a newer version expects in the project, and `/sdlc:setup`
+proposes it. The [releases](https://github.com/pozyx/ai-sdlc-plugin/releases) say what changed.
+
+The `@claude` and maintenance workflows don't follow by themselves: they run with tokens of your repo, so they stay at the release that setup wrote
+into them (`git clone … --branch v…`) until `/sdlc:setup` raises it in a PR.
+
+## Remove
+
+`/sdlc:setup remove` first, while the plugin is still there: it lists what setup put into the project (ruleset, workflows, settings, status line,
+profile), proposes what goes and what stays, and opens a PR. Your work items and docs stay. Then `/plugin uninstall sdlc@ai-sdlc`. Uninstalling alone leaves
+all of it behind, including a required check that nothing reports any more.
 
 ## The project profile `.claude/sdlc.json`
 
@@ -210,6 +226,10 @@ reads a whole folder by itself (`tar`, `cp -r`, a test run), and git commands th
 
 ## Known limits
 
+- One profile per repo, so one build and one test command, also when the repo holds several projects. What works: a command that runs all their
+  tests, all their folders under `paths`, and a formatter per file type.
+- Claude can't review PRs from forks or by Dependabot, since GitHub gives those no secrets. The check `claude-review` passes with a warning there; review
+  them yourself.
 - claude.ai's plugin directory refuses a plugin with files in `bin/` (Claude Code loads it). Publishing there would
   mean moving the three scripts into the skill folders and running them by path, which asks for permission outside the
   skills.
