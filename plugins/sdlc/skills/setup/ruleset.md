@@ -34,7 +34,8 @@ The PR that records a change must not wait for an approval or a check that the c
 | **Stricter** (more approvals, a check added) | After the PR is merged, and once a new check has run on `<default>` | In the setup PR |
 | **Both** | The looser part before the PR is opened, the file after the merge | In the setup PR |
 
-- PR not merged yet when a step waits for it: say so and stop. Running `/sdlc:setup` again picks it up.
+- PR not merged yet when a step waits for it: say so and stop. Merged later in the same session: go on by yourself; otherwise running
+  `/sdlc:setup` again picks it up.
 - PR abandoned after a live loosening: `PUT` `<default>`'s own file back, read from GitHub (below), not the working copy.
 - Between the live change and the merge the two differ: say so, and name the step still to do.
 

@@ -4,17 +4,36 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch: # by hand, e.g. to run the Mac jobs on a branch before its merge
+  workflow_dispatch: # by hand, e.g. to run the Mac job on a branch before its merge
 
 permissions:
   contents: read
 
-# A newer push to a PR cancels its older run. On main every merge keeps its own run, Mac jobs included.
+# A newer push to a PR cancels its older run. On main every merge keeps its own run, Mac job included.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  # Is this a release: a version in the plugin's manifest that has no tag yet?
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: version
+        run: |
+          set -euo pipefail
+          tag="v$(python3 -c 'import json; print(json.load(open("plugins/sdlc/.claude-plugin/plugin.json"))["version"])')"
+          found=$(git ls-remote --tags origin "refs/tags/$tag")
+          new=$([ -z "$found" ] && echo true || echo false)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "$tag: new release: $new"
+
   hook-tests:
     name: hook-tests (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
@@ -34,24 +53,33 @@ jobs:
       - name: Hook tests
         run: python3 plugins/sdlc/tests/test_hooks.py
 
-  # Not on PRs, and not in the `ci` job below: a Mac machine can take very long to come, and GitHub
-  # cancels a job that waits too long (seen after about 15 minutes): run it again. Green on main before a release.
+  # On a PR only when it brings a new version, since its merge is the release. A Mac machine can take very long to come, and GitHub
+  # cancels a job that waits too long (seen after about 15 minutes): run it again. So one job, and one Mac, for both Python versions:
+  # the second runs also when the first failed, and either failure fails the job.
   hook-tests-mac:
-    if: github.event_name != 'pull_request'
+    needs: version
+    if: github.event_name != 'pull_request' || needs.version.outputs.new == 'true'
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - name: Set up Python 3.9
+        uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.9"
 
-      - name: Hook tests
-        run: python3 plugins/sdlc/tests/test_hooks.py
+      - name: Hook tests (Python 3.9)
+        run: python3 --version && python3 plugins/sdlc/tests/test_hooks.py
+
+      - name: Set up Python 3.13
+        if: ${{ !cancelled() }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Hook tests (Python 3.13)
+        if: ${{ !cancelled() }}
+        run: python3 --version && python3 plugins/sdlc/tests/test_hooks.py
 
   validate:
     runs-on: ubuntu-latest
@@ -68,17 +96,36 @@ jobs:
         run: claude plugin validate .
 
   # The one CI check for the rule on `main` (`github.ciCheck` in .claude/sdlc.json). It must run even when a job above failed:
-  # a skipped required check counts as passed.
+  # a skipped required check counts as passed. The Mac job counts when there is a new version: no release without it.
   ci:
-    needs: [hook-tests, validate]
+    needs: [version, hook-tests, hook-tests-mac, validate]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RESULTS: ${{ needs.version.result }} ${{ needs.hook-tests.result }} ${{ needs.validate.result }}
+          MAC: ${{ needs.hook-tests-mac.result }}
+          NEW_VERSION: ${{ needs.version.outputs.new }}
         run: |
-          echo "Results: $RESULTS"
+          echo "Results: $RESULTS, Mac: $MAC, new version: $NEW_VERSION"
+          [ "$NEW_VERSION" = false ] || RESULTS="$RESULTS $MAC"
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
+
+  # The merge of a new version tags it. The workflows that /sdlc:setup writes into projects load the plugin by this tag.
+  release:
+    needs: [version, ci]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: | # another merge's run may have made it since this one looked
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 && exit 0
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes

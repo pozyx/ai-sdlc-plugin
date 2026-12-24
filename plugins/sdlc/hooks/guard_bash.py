@@ -16,7 +16,9 @@ Known holes for sealed paths:
   - a program that reads a whole folder by itself (`tar`, `cp -r`, a test run);
   - git commands that print old content (`git log -p`, `git show`, `git diff`);
   - an absolute wildcard as the search folder (`grep -r x /*`, `/ho*`): it is judged from the session's folder;
+  - a search folder with `[[:lower:]]*`, or a quoted one with real brackets (`'app/[id]'`): not seen as reaching what is in it;
   - a depth limit together with a wildcard folder (`find d* -maxdepth 1`): the depth counts from the folder before it.
+Known hole for lost work: `git checkout <file>` without `--` looks like a branch name.
 Needless question: `find` with an -exec that only tests, before a -prune (`-path x -exec test -d {} \\; -prune`).
 It answers with JSON on stdout, like protect_paths. A profile it can't read makes every command ask.
 """
@@ -197,6 +199,19 @@ def check_segment(tokens: list[str]):
         return ASK, "git clean -f deletes untracked files (uncommitted notes, new files)."
     if cmd == "git" and sub in ("checkout", "restore") and "." in args[1:]:
         return ASK, "This discards all unstaged changes in the working tree."
+    if cmd == "git" and sub == "checkout" and "--" in args and args[args.index("--") + 1:]:
+        return ASK, "git checkout -- <file> throws away the uncommitted changes in it."
+    if cmd == "git" and (sub in ("checkout", "switch") and ("f" in short or "force" in long_) or "discard-changes" in long_):
+        return ASK, f"git {sub} with force throws away all uncommitted changes."
+    if cmd == "git" and sub == "restore" and ({"W", "worktree"} & (short | long_) or not {"S", "staged"} & (short | long_)):
+        return ASK, "git restore throws away the uncommitted changes in the files it names."  # --staged alone only unstages
+    if cmd == "git" and sub == "stash" and args[1:2] in (["clear"], ["drop"]):
+        return ASK, f"git stash {args[1]} deletes stashed work."
+    if cmd == "git" and sub == "branch" and ("D" in short or (
+            ("d" in short or "delete" in long_) and ("f" in short or "force" in long_))):
+        return ASK, "git branch -D deletes a branch also when its commits are nowhere else."
+    if cmd == "git" and sub == "push" and ("d" in short or "delete" in long_ or any(re.match(r":.", a) for a in args[1:])):
+        return ASK, "This deletes a branch or tag on the remote."
     return None
 
 
@@ -627,6 +642,10 @@ def check(command: str, sealed: list[str] | None = None, protected: list[str] | 
     if into_copy == "yes":
         return DENY, ("This writes into an installed copy of a plugin, which its next update replaces. Change the "
                       "plugin's source instead.")
+    hits = [hit for hit in map(check_segment, expand(command)) if hit]
+    denied = [hit for hit in hits if hit[0] == DENY]
+    if denied:  # before anything that only asks: a yes to the question would let the rest run too
+        return denied[0]
     if into_copy:
         return ASK, ("This names an installed copy of a plugin and writes to a place the guard can't tell (a variable). "
                      "Reading the copy is fine; a write into it is lost at the next update.")
@@ -635,11 +654,7 @@ def check(command: str, sealed: list[str] | None = None, protected: list[str] | 
         return ASK, ("Shell write to a protected path: workflow files run with repo secrets on GitHub, the project "
                      f"profile ({cfg.PROFILE}) sets these guards, the plugin's bin/ scripts run without a permission "
                      "prompt, and the profile's protectedPaths are the project's own.")
-    for tokens in expand(command):
-        hit = check_segment(tokens)
-        if hit:
-            return hit
-    return None
+    return hits[0] if hits else None
 
 
 def main() -> int:

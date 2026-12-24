@@ -24,7 +24,7 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
   A row only the PR's CI can check gets "Left to CI: `<check name>` on the PR" and what it must show, never Pass and never
   "open until …": nobody edits the file after the merge. Only if that check really runs it; list it in the PR too. If a stage fails and you
   can't fix it, stop as under "Unclear". Red tests hold the end of the run, so first take back the code that breaks
-  them, or leave out the test and put it in the comment.
+  them (by editing it: `git restore` and `git checkout -- <file>` ask first, and nobody can answer), or leave out the test and put it in the comment.
 - **Review:** run `sdlc:code-reviewer` in a fresh instance, with the neutral request from "Subagents". Fix real problems (a test first if one could catch it), then
   have the fix reviewed again; after three rounds, leave what remains open and say so. Waive mere suggestions and list
   them. Redo the `verify.md` rows the fixes touch.
