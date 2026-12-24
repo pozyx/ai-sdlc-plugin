@@ -6,6 +6,7 @@ that holds the event's cwd, or the file being edited. A checkout only counts if 
 """
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 
@@ -29,6 +30,12 @@ def _checkout(path: str, project: str) -> str | None:
     if root and _git(folder, *common) == _git(project, *common):
         return os.path.realpath(root)
     return None
+
+
+@functools.lru_cache(maxsize=None)
+def checkout_of(folder: str, project: str) -> str:
+    """As _checkout, remembered for one hook run; the project itself for a folder outside its checkouts."""
+    return _checkout(folder, project) or project
 
 
 def project_dir(event: dict) -> str:

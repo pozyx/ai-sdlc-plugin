@@ -71,12 +71,14 @@ def block(reason: str) -> None:
 
 def run_tests(command: str, root: str) -> tuple[int | None, str]:
     """(exit code, output); the exit code is None when the time was up. Output that isn't UTF-8 is read as far as it goes."""
-    # A session of its own, so that a time-out also stops what the command started.
-    process = subprocess.Popen(command, shell=True, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, start_new_session=True)
+    process = None
+
     def kill() -> None:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
+            if process and hasattr(os, "killpg"):
+                os.killpg(process.pid, signal.SIGKILL)
+            elif process:
+                process.kill()
         except OSError:
             pass
 
@@ -84,8 +86,14 @@ def run_tests(command: str, root: str) -> tuple[int | None, str]:
         kill()
         sys.exit(1)
 
-    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(sig, stopped)
+    # Before the tests start: run.sh's shell starts this hook with SIGINT and SIGQUIT ignored, and a command would inherit
+    # that. A signal with a handler is back at its default in the command.
+    for name in ("SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT"):
+        if hasattr(signal, name):  # Windows doesn't have them all
+            signal.signal(getattr(signal, name), stopped)
+    # A session of its own, so that a time-out also stops what the command started.
+    process = subprocess.Popen(command, shell=True, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, start_new_session=True)
     try:
         output, _ = process.communicate(timeout=LIMIT)
         code = process.returncode

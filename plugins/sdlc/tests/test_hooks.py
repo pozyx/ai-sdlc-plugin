@@ -1426,7 +1426,16 @@ def protected_name_cases():
     """protectedPaths are paths in the checkout: the same name above it, or deeper in it, isn't one."""
     root = make_repo("src/proj", {"protectedPaths": ["src", "db/schema"]})
     os.makedirs(os.path.join(root, "lib"))
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "profile")
+    tree, link = os.path.join(BASE, "src", "proj-tree"), os.path.join(BASE, "proj-link")
+    git(root, "worktree", "add", "-q", "-b", "other", tree)
+    os.symlink(root, link)
     for cwd, cmd, want in [
+        (tree, f"rm {root}/src/a", "ask"), (root, f"rm {tree}/src/a", "ask"), (root, f"cd {tree} && rm src/a", "ask"),
+        (tree, "rm src/a", "ask"), (tree, f"rm {root}/a.tmp", None), (root, f"rm {tree}/lib/src/a", None),
+        (root, f"rm {link}/src/a", "ask"), (root, f"cd {link} && rm src/a", "ask"), (root, f"rm {link}/a.tmp", None),
+        (root, "cp a \"$UNKNOWN_PLACE\"", None), (root, f"cp {root}/a \"$UNKNOWN_PLACE\"", None),
         (root, "echo x > notes.md", None), (root, "rm a.tmp", None), (root, f"rm {root}/a.tmp", None), (root, "rm lib/src/a", None),
         (root, "rm src/a", "ask"), (root, f"rm {root}/src/a", "ask"), (root, "cd src && rm a", "ask"), (root, "rm /tmp/src/a", None),
         (f"{root}/lib", "rm ../src/a", "ask"), (f"{root}/lib", "rm src/a", None), (root, "cp a db/schema/b", "ask"),
@@ -1452,6 +1461,16 @@ def interrupted_stop_cases():
     hook.wait(timeout=10)
     time.sleep(4)
     yield os.path.exists(f"{marker}.on") and not os.path.exists(marker), "      Stop  hook stopped from outside: its tests stop too"
+
+
+def signal_cases():
+    """The tests run with the usual signals, though a shell starts a background command with SIGINT ignored."""
+    show = "import signal; print([signal.getsignal(s) == signal.SIG_IGN for s in (signal.SIGINT, signal.SIGQUIT)]); raise SystemExit(1)"
+    root = make_repo("stop-signals", {"commands": {"test": f"{sys.executable} -c '{show}'"}})
+    write(root, "a.py", "a")
+    r = subprocess.run(["sh", os.path.join(HOOKS, "run.sh"), "stop_tests.py"], input=json.dumps({"cwd": root}), text=True,
+                       capture_output=True, env={**ENV, "CLAUDE_PROJECT_DIR": root})
+    yield "[False, False]" in r.stdout, "      Stop  the tests get SIGINT and SIGQUIT as usual"
 
 
 def root_plugin_cases():
@@ -1525,7 +1544,7 @@ GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
     [started_phase_cases, reopened_verify_cases], [intent_start_cases, same_label_cases], [team_phase_cases], [runner_cases],
-    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [package_cases],
+    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [package_cases],
 ]
 failures = 0
 with ThreadPoolExecutor(WORKERS) as groups:  # each group has its own repos; printed in order

@@ -310,13 +310,25 @@ def folders(parsed: list[list[str]], cwd: str | None, known: dict[str, str]) -> 
 def writes_to(command: str, targets: list[str], cwd: str | None = None, root: str = "") -> str | None:
     """"yes" when the command writes to a path containing one of the names, "maybe" when it names one and writes to a
     place that can't be told (an unknown variable), else None: reading them is fine.
-    With root, the names are paths in that checkout: only the same path there counts, not the name anywhere."""
+    With root, the names are paths in the project's checkouts (that one, the main one or a worktree): only the same path
+    there counts, not the name anywhere."""
     def named(text: str) -> bool:
         return any(names(text, n) for n in targets)
 
     parsed, known = expand(command), variables(command)
     dirs = folders(parsed, cwd, known)
-    named_somewhere = named(command) or any(named(d + "/") for d in dirs)
+
+    def protects(path: str) -> bool:
+        """Is this one of the names in the checkout that holds it, as written or with symlinks followed?"""
+        path = os.path.join(root, os.path.expanduser(path))
+        real = os.path.realpath(path)
+        places = [(path, root), (real, worktree.checkout_of(os.path.dirname(real), root))]
+        return any(cfg.matches(os.path.relpath(p, top).replace(os.sep, "/"), targets) for p, top in places)
+
+    if root:
+        named_somewhere = named(command.replace(root, "")) or any(protects(d) for d in dirs)
+    else:
+        named_somewhere = named(command) or any(named(d + "/") for d in dirs)
     found = set()
 
     def look(target: str, dirs: list[str]) -> None:
@@ -327,11 +339,8 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
             elif named_somewhere:
                 found.add("maybe")
         elif root:
-            path = os.path.expanduser(target)
-            for d in dirs or [root]:
-                rel = os.path.relpath(os.path.join(os.path.expanduser(d), path), root).replace(os.sep, "/")
-                if cfg.matches(rel, targets):
-                    found.add("yes")
+            if any(protects(os.path.join(d, os.path.expanduser(target))) for d in dirs or [root]):
+                found.add("yes")
         elif named(target) or (not target.startswith(("/", "~"))
                                and any(named(posixpath.normpath(f"{d}/{target}")) for d in dirs)):
             found.add("yes")
