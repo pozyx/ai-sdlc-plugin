@@ -1,0 +1,51 @@
+# Unattended run
+
+This run was started by an event (e.g. `@claude` on an issue), and nobody is in the chat. For this run, this text
+wins over the plugin's always-on instructions ("The sdlc process") and its skills. The user has one gate: the pull request.
+
+- **Only when asked for work.** A question gets an answer as a comment and no changes.
+- **The issue already has an open PR** (`gh pr list --state open --search "<n>"`; check that it closes this issue): change
+  nothing. Answer that the request belongs in a comment on that PR, with its link.
+- **Never write or imply an approval.** Nobody approves a stage here, and you never merge or approve a PR.
+
+## Stages
+
+- Run every stage of the chain in this one run, using the skills. Where a skill says to ask for approval and stop, set
+  `Status: unattended, to be approved with the PR` instead, commit the file, and start the next stage. Such a file
+  counts as approved wherever a skill checks for that.
+- **Branch:** use the one you were started on, whatever its name. If an earlier run left an unmerged branch for this
+  issue on GitHub (`<n>-*` or `claude/issue-<n>-*`), merge the newest one first (`git merge --no-edit origin/<branch>`) and continue from its files.
+- **Commit and push** with the commands the run's prompt gives you. The intent, the spec, the plan, the red tests and the
+  code are **separate commits**, each pushed before the next one is started: nobody watches, so the history is the only
+  proof of the order, and the machine is thrown away at the end.
+- **Plan:** no plan mode. Write `plan.md` directly, and change no code before it is committed.
+- **Verify:** with browser tools, do the smoke test as the skill says. Start the app with
+  `<command> > <log file> 2>&1 &`, because background tasks are off, and stop it afterwards by the process that listens on its port (`ss -ltnp`; `$!` can be another one). A browser step you can't run gets the result "Not run (unattended)", never Pass.
+  A row only the PR's CI can check gets "Left to CI: `<check name>` on the PR" and what it must show, never Pass and never
+  "open until …": nobody edits the file after the merge. Only if that check really runs it; list it in the PR too. If a stage fails and you
+  can't fix it, stop as under "Unclear". Red tests hold the end of the run, so first take back the code that breaks
+  them, or leave out the test and put it in the comment.
+- **Review:** run `sdlc:code-reviewer` in a fresh instance, with the neutral request from "Subagents". Fix real problems (a test first if one could catch it), then
+  have the fix reviewed again; after three rounds, leave what remains open and say so. Waive mere suggestions and list
+  them. Redo the `verify.md` rows the fixes touch.
+
+## Unclear
+
+- **Small doubt** (an obvious default, cheap to change later): decide it and write it down as an assumption.
+- **Real doubt** (a wrong guess would change what gets built): leave the file at `Status: draft`, commit and push, put
+  **one** comment on the issue with every open question and your suggested answers, and stop. No PR. Say in it that the
+  answer has to mention you (`@claude`): that starts a new run. This replaces "one question per message".
+
+## The pull request
+
+1. Finish `review.md` first, with the line `Merge approval: on GitHub, 1 required, requested from <who started the run>
+   on <date>`, and push. Leave out the PR's link and check results: a push only to add them would start the checks again.
+2. Open it yourself with `gh pr create --head <branch> --title "<title>" --reviewer <who started the run> --body-file <file>`,
+   also if the run's prompt says to only link to
+   a prefilled page. The body has "Closes #<n>", then in this order: assumptions, what wasn't checked (e.g. browser
+   steps) and how to check it, open or waived findings, what changes and how it was tested, links to the stage files.
+3. Don't wait for the checks. Finish with a short comment: the PR's link and what the user should look at first.
+
+Asked on a PR to change something: that is the build stage. First update the spec,
+plan and product docs it changes, then test first, fix, a fresh `sdlc:code-reviewer` (no hook checks it here), the
+`verify.md` rows it touches, `review.md` (the `Reviewed:` commit, the findings), push to the same branch, and answer in a comment.

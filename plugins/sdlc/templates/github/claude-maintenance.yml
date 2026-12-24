@@ -1,0 +1,52 @@
+# Template from the sdlc plugin (templates/github/claude-maintenance.yml): on a schedule, Claude looks through the project and
+# keeps its findings in one issue (/sdlc:maintenance). /sdlc:setup fills it and installs it as
+# .github/workflows/claude-maintenance.yml, when the user wants it:
+# - {{cron}}: when, in UTC, e.g. 17 4 * * 1 for Mondays at 04:17. Not on the hour: GitHub is busiest then and may skip runs.
+# - {{checks}}: what to look for: packages, todos, tests, and any check of the project's own in words.
+# - {{setup}}: the steps that install the stack's toolchain and the project's dependencies.
+# - {{commands}}: the allow rules for the stack's package checks, e.g. Bash(npm outdated *),Bash(npm audit *).
+# - {{marketplaceUrl}} and {{plugin}}: as in claude.yml.
+# Only these are filled in: ${{ ... }} is GitHub's own syntax. It needs the secret CLAUDE_CODE_OAUTH_TOKEN.
+
+name: Claude Maintenance
+
+on:
+  schedule:
+    - cron: '{{cron}}'
+  # Also by hand: the Actions tab, or `gh workflow run claude-maintenance.yml`.
+  workflow_dispatch:
+
+concurrency:
+  group: claude-maintenance
+
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # It can write issues and nothing else, whatever Claude tries: these limit the token it gets below.
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+{{setup}}
+
+      - name: Run Claude Code
+        uses: anthropics/claude-code-action@v1
+        env:
+          # The action stops at Claude's first result, also with a helper agent still running in the background.
+          # https://github.com/anthropics/claude-code-action/issues/1852
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The job's own token, with the permissions above. Without this line it would be the Claude app's, which can write code.
+          github_token: ${{ github.token }}
+          plugin_marketplaces: '{{marketplaceUrl}}'
+          plugins: '{{plugin}}'
+          prompt: '/sdlc:maintenance publish {{checks}}'
+          claude_args: >-
+            --model sonnet
+            --allowedTools "{{commands}},Bash(git ls-files *),Bash(git grep *),Bash(git log *),Bash(gh issue list *),Bash(gh issue view *),Bash(gh issue create *),Bash(gh issue edit *),Bash(gh issue close *),Bash(gh label list *),Bash(gh label create *)"
+            --disallowedTools "Edit,Write,NotebookEdit,AskUserQuestion,EnterPlanMode"

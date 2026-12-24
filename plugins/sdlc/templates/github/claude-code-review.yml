@@ -1,0 +1,107 @@
+# Template from the sdlc plugin (templates/github/claude-code-review.yml); /sdlc:setup installs it as
+# .github/workflows/claude-code-review.yml and /sdlc:setup check compares the two. It needs the repository secret
+# CLAUDE_CODE_OAUTH_TOKEN (from /install-github-app or `claude setup-token`). Its job's check is "claude-review".
+
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+    # Optional: Only run on specific file changes
+    # paths:
+    #   - "src/**/*.ts"
+    #   - "src/**/*.tsx"
+    #   - "src/**/*.js"
+    #   - "src/**/*.jsx"
+
+# Only the latest push to a PR gets reviewed: a newer push cancels the older run (saves usage).
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  claude-review:
+    # Skip draft PRs (saves usage). The review runs when the PR is marked "ready for review".
+    if: github.event.pull_request.draft == false
+
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Note when this run started
+        id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      # The plugin's own tools can't list inline comments, so without this list the same finding could be posted, as a new
+      # open thread, on every push. A step of its own, not a `gh api` command Claude may run: an "ask" rule for that in
+      # the project's .claude/settings.json wins over --allowedTools, and here nobody can answer it.
+      - name: List Claude's earlier inline comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/$REPO/pulls/$PR/comments" \
+            --jq '.[] | select(.user.login == "claude[bot]") | {path, line, original_line, body}' > claude-earlier-comments.jsonl
+          echo "$(wc -l < claude-earlier-comments.jsonl) earlier inline comments by Claude"
+
+      - name: Run Claude Code Review
+        id: claude-review
+        uses: anthropics/claude-code-action@v1
+        env:
+          # The action stops at Claude's first result. With a helper agent still running in the background, that is
+          # "I'll wait for it": no review, but a green check. This makes Claude wait for its helpers instead.
+          # https://github.com/anthropics/claude-code-action/issues/1852
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Review commits that @claude pushes to a PR (actor github-actions[bot]) and PRs it opens (claude[bot]).
+          # Explicit names, never '*'.
+          allowed_bots: 'github-actions[bot],claude[bot]'
+          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
+          plugins: 'code-review@claude-code-plugins'
+          # The plugin skips a PR it finds trivial, or one Claude has already commented on. Here every push needs a
+          # review, or the next step fails. The last sentences are needed too: without them the main model (Sonnet by
+          # default) skips the plugin's agents, the Opus ones that look for bugs included, and only skims the diff.
+          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }} (Every PR in this repository needs a code review, including small and documentation-only ones. Review it again after every push: an earlier comment or review by Claude is not a reason to stop. Review the whole PR as it is now, and do not post a finding again that Claude has already posted on this PR: read claude-earlier-comments.jsonl in the working directory first; it lists its earlier inline comments, one JSON object per line, and is empty when there are none (gh pr view does not show them). If that leaves no new finding to post, post the summary comment under the heading "## Code review", saying that there are no new issues. Follow the plugin''s steps exactly: start every agent they name, each with the model they name. Do not review the diff yourself instead: a review without those agents does not count.)'
+          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
+          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
+          # or https://code.claude.com/docs/en/cli-reference for available options
+
+      # A green check must mean that this push was reviewed, so only comments posted during this run count.
+      - name: Check that the review was posted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SINCE: ${{ steps.start.outputs.at }}
+        run: |
+          set -euo pipefail
+          : "${SINCE:?the start time of this run is missing}"
+          # No new findings: one comment with the plugin's heading "## Code review". Findings: inline comments only.
+          # The heading matters: answers from the @claude job come from claude[bot] too.
+          summaries=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq '.[] | select(.user.login == "claude[bot]" and .created_at >= env.SINCE and (.body | test("^\\s*#+ *code review"; "i"))) | .id' | wc -l)
+          inline=$(gh api --paginate "repos/$REPO/pulls/$PR/comments" \
+            --jq '.[] | select(.user.login == "claude[bot]" and .created_at >= env.SINCE) | .id' | wc -l)
+          echo "Claude's comments on PR $PR since $SINCE: $summaries summary, $inline inline"
+          if [ $((summaries + inline)) -gt 0 ]; then
+            exit 0
+          fi
+          # The action refuses to run when the PR changes this file, so such a PR can't get a review from it.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          if grep -qxF '.github/workflows/claude-code-review.yml' <<< "$files"; then
+            echo "::warning::Not reviewed by Claude: this PR changes the review workflow itself. Review it another way."
+            exit 0
+          fi
+          echo "::error::The review step finished, but Claude posted no review of this push."
+          exit 1

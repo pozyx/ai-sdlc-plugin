@@ -1,0 +1,11 @@
+{
+  "name": "sdlc",
+  "version": "0.8.0",
+  "description": "An AI-assisted SDLC: each work item goes intent, spec, plan, tests first, build, verify and review, with every gate approved in chat, guard hooks, a review gate before PRs, and a retro that improves the process itself.",
+  "author": {
+    "name": "pozyx"
+  },
+  "repository": "https://github.com/pozyx/ai-sdlc-plugin",
+  "license": "MIT",
+  "keywords": ["sdlc", "workflow", "spec", "tests-first", "code-review", "retro"]
+}

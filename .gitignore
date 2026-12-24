@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+# Claude Code: personal, never committed
+.claude/settings.local.json
+CLAUDE.local.md
+.claude/worktrees/
+# Output of `claude plugin eval`
+plugins/sdlc/evals/results/

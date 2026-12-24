@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Read-only: wait for a PR's checks, then show their result, the failed logs and the review comments.
+#   sdlc-pr-status <pr-number>          wait for the checks to finish (up to 15 min), then report
+#   sdlc-pr-status <pr-number> --now    report without waiting
+# Exit code: 0 all green, 1 a check failed, 8 checks still running (--now only), 2 usage, timeout, no checks, checks
+# GitHub holds until someone allows them, or a gh error.
+# Part of the sdlc plugin (on the Bash PATH while it is enabled). It runs without a permission prompt (the review-work
+# skill's allowed-tools and the allow rule /sdlc:setup writes), so it must only ever read; the guard hooks ask before
+# any change to it. Tests: tests/test_hooks.py in the plugin (with a fake gh).
+set -uo pipefail
+
+pr="${1:-}"
+if [[ ! "$pr" =~ ^[0-9]+$ ]]; then
+  echo "usage: $0 <pr-number> [--now]" >&2
+  exit 2
+fi
+# Overridable only to keep the tests fast.
+budget="${PR_STATUS_TIMEOUT:-900}"      # whole wait, seconds
+first_wait="${PR_STATUS_FIRST_WAIT:-120}" # how long checks may take to appear after a push
+poll="${PR_STATUS_POLL:-10}"
+
+# After a bot (e.g. Claude in a workflow) pushed to a PR, GitHub can hold its runs until someone allows them. `gh pr checks`
+# then says only "no checks reported". If that's the case here, say what to do and stop: waiting won't help.
+stop_if_held() {
+  local repo sha held
+  repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null)
+  sha=$(gh pr view "$pr" --json headRefOid --jq .headRefOid 2>/dev/null)
+  [[ -n "$repo" && -n "$sha" ]] || return 0
+  held=$(gh api "repos/$repo/actions/runs?head_sha=$sha&status=action_required" --jq .total_count 2>/dev/null)
+  [[ "$held" =~ ^[1-9][0-9]*$ ]] || return 0
+  echo "GitHub is holding the checks of PR $pr until someone with write access allows them:"
+  echo "  $(gh pr view "$pr" --json url --jq .url), under \"Awaiting approval\": the button \"Approve workflows to run\"."
+  echo "That runs the PR's code, so read the change first. It only starts the checks; it is not the review's Approve."
+  exit 2
+}
+
+if [[ "${2:-}" != "--now" ]]; then
+  start=$SECONDS
+  # Right after a push GitHub lists no checks yet, and `--watch` alone exits at once.
+  while :; do
+    err=$(gh pr checks "$pr" 2>&1 >/dev/null)
+    listed=$(gh pr checks "$pr" 2>/dev/null | grep -c $'\t')
+    (( listed > 0 )) && break
+    if [[ "$err" != *"no checks reported"* ]]; then
+      echo "gh could not list the checks of PR $pr:" >&2
+      echo "$err" >&2
+      exit 2
+    fi
+    stop_if_held
+    if (( SECONDS - start >= first_wait )); then
+      echo "No checks listed on PR $pr after ${first_wait}s. Is a workflow meant to run on it?" >&2
+      exit 2
+    fi
+    sleep "$poll"
+  done
+  # `--watch` returns once the checks it saw are done; a workflow that registers later can still be pending then
+  # (exit 8 without --now). Watch again until nothing is pending or the budget is spent.
+  while :; do
+    left=$(( budget - (SECONDS - start) ))
+    (( left < 1 )) && left=1
+    timeout "$left" gh pr checks "$pr" --watch >/dev/null 2>&1
+    watched=$?
+    if (( watched != 124 )); then
+      gh pr checks "$pr" >/dev/null 2>&1
+      (( $? == 8 )) || break
+      (( SECONDS - start < budget )) && { sleep "$poll"; continue; }
+    fi
+    echo "Timed out after ${budget}s; the checks so far:"
+    gh pr checks "$pr"
+    exit 2
+  done
+else
+  err=$(gh pr checks "$pr" 2>&1 >/dev/null)  # not in a pipe: gh fails here, and pipefail would hide the match
+  [[ "$err" == *"no checks reported"* ]] && stop_if_held
+fi
+
+echo "== Checks on PR $pr (head $(gh pr view "$pr" --json headRefOid --jq '.headRefOid[0:7]'))"
+gh pr checks "$pr"
+status=$?   # gh: 0 all passed, 8 some pending, anything else a failure
+
+# Failed jobs: the last lines of their log. Links look like .../actions/runs/<run>/job/<job>.
+for job in $(gh pr checks "$pr" --json bucket,link --jq '.[] | select(.bucket == "fail") | .link | capture("/job/(?<id>[0-9]+)").id'); do
+  echo
+  echo "== Failed job $job (last 60 lines)"
+  gh run view --job "$job" --log-failed 2>&1 | tail -n 60
+done
+
+repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+echo
+echo "== PR comments and reviews"
+gh pr view "$pr" --json comments,reviews --jq '
+  [(.comments[] | {at: .createdAt, who: .author.login, body}),
+   (.reviews[] | select(.body != "") | {at: .submittedAt, who: .author.login, body: "[review \(.state)] \(.body)"})]
+  | sort_by(.at) | .[] | "--- \(.who) at \(.at)\n\(.body)\n"'
+echo "== Inline review comments"
+gh api "repos/$repo/pulls/$pr/comments" --paginate \
+  --jq '.[] | "--- \(.user.login) on \(.path):\(.line // .original_line) at \(.created_at)\n\(.body)\n"'
+
+# Some checks can be green while GitHub holds others, which aren't listed: that is not "all green".
+(( status == 0 || status == 8 )) && { echo; stop_if_held; }
+
+case $status in
+  0) exit 0 ;;
+  8) echo; echo "Checks still running."; exit 8 ;;
+  *) exit 1 ;;
+esac

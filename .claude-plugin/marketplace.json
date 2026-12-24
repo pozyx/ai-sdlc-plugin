@@ -1,0 +1,16 @@
+{
+  "name": "ai-sdlc",
+  "owner": {
+    "name": "pozyx"
+  },
+  "metadata": {
+    "description": "The sdlc plugin: an AI-assisted software development process for Claude Code and GitHub."
+  },
+  "plugins": [
+    {
+      "name": "sdlc",
+      "source": "./plugins/sdlc",
+      "description": "An AI-assisted SDLC: intent, spec, plan, tests first, build, verify and review, with gates approved in chat, guard hooks, a review gate before PRs, and a retro."
+    }
+  ]
+}

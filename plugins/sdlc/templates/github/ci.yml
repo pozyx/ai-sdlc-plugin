@@ -1,0 +1,33 @@
+# Template from the sdlc plugin (templates/github/ci.yml). /sdlc:setup fills it from the project profile and installs it
+# as .github/workflows/ci.yml when the project has no CI: {{ciCheck}} is the job's name (the check the ruleset requires),
+# {{defaultBranch}} the repo's default branch, {{setup}} the steps that install the stack's toolchain (e.g.
+# actions/setup-dotnet, actions/setup-node, actions/setup-python; check each action's latest major version first), and
+# {{build}} and {{test}} the profile's commands. Only these are filled in: ${{ ... }} is GitHub's own syntax.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [{{defaultBranch}}]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  {{ciCheck}}:
+    name: {{ciCheck}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+{{setup}}
+
+      - name: Build
+        run: {{build}}
+
+      - name: Test
+        run: {{test}}
