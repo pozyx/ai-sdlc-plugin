@@ -101,14 +101,14 @@ def merged(root: str, branch_name: str = "") -> bool:
 def small_change(root: str, branch_name: str, state: dict) -> str:
     """'[small] #37 slug' when the intent this session showed turned into a small change, else ''.
 
-    The sign: the issue's branch has a commit of its own, made since the intent started ("tip"), and still no folder (an intent is
+    The sign: the issue's branch has a commit of its own, made since the intent started ("tips"), and still no folder (an intent is
     committed with its folder). A small change that grew gets an intent on a branch with commits: that one stays an intent.
     Only after "[intent] #37", so a branch that merely starts with a number isn't taken for one."""
     num = re.fullmatch(r"\[intent\] #(\d+)", state.get("label", ""))
     own = re.match(r"(?:issue-)?(\d+)-(.+)", branch_name.split("/")[-1])
     if not num or not own or own.group(1) != num.group(1) or _in_default(root, branch_name) is not False:
         return ""
-    if state.get("tip") == _tip(root, branch_name):
+    if _tip(root, branch_name) in state.get("tips", []):
         return ""
     return f"[small] #{own.group(1)} {own.group(2)}"
 
@@ -154,6 +154,17 @@ def _tip(root: str, branch_name: str) -> str:
         return r.stdout.strip() if r.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def _issue_tips(root: str, num: str) -> list[str]:
+    """The last commits of the issue's branches here (37-slug, feat/37-slug), whichever branch is checked out."""
+    try:
+        r = subprocess.run(["git", "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"], cwd=root,
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    refs = [line.partition(" ") for line in r.stdout.splitlines()]
+    return [sha for sha, _, name in refs if re.match(rf"(?:issue-)?{num}-", name.split("/")[-1])]
 
 
 def started(root: str) -> dict:
@@ -258,7 +269,7 @@ def advance(root: str, state: dict, intent: str = "") -> dict:
     name = branch(root)
     own = label(root, name)
     if intent and not work_items(root, f"{intent}-"):
-        return {**state, "label": f"[intent] #{intent}", "branch": "", "over": own, "tip": _tip(root, name) if name else ""}
+        return {**state, "label": f"[intent] #{intent}", "branch": "", "over": own, "tips": _issue_tips(root, intent)}
     if state.get("over") and state["over"] == own:
         return state
     if own:

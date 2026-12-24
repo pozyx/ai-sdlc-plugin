@@ -1177,6 +1177,10 @@ def small_change_cases():
     grew = step(step(state, intent="37"))
     yield grew["label"] == "[intent] #37", "      Small it grew: the intent stays while it's discussed, before its file"
     git(root, "switch", "-q", "main")
+    grew = step(state, intent="37")
+    git(root, "switch", "-q", "37-typo")
+    yield step(grew)["label"] == "[intent] #37", "      Small ...also when the intent started on another branch"
+    git(root, "switch", "-q", "main")
     yield step(state) == state, "      Small back on the default branch, not merged: the same"
     git(root, "merge", "-q", "--no-ff", "-m", "Merge", "37-typo")
     git(root, "update-ref", "refs/remotes/origin/main", "main")
