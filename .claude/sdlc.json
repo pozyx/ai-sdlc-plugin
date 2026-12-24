@@ -1,0 +1,13 @@
+{
+  "commands": {
+    "build": "claude plugin validate plugins/sdlc && claude plugin validate .",
+    "test": "python3 plugins/sdlc/tests/test_hooks.py"
+  },
+  "paths": {
+    "code": ["plugins/sdlc/", ".claude-plugin/"],
+    "tests": ["plugins/sdlc/tests/"],
+    "reviewFree": ["docs/"]
+  },
+  "stopTests": {"failureLines": "^FAIL|^Traceback|^\\w*Error: "},
+  "github": {"ciCheck": "ci", "reviewCheck": "claude-review"}
+}

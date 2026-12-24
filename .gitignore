@@ -6,3 +6,5 @@ CLAUDE.local.md
 .claude/worktrees/
 # Output of `claude plugin eval`
 plugins/sdlc/evals/results/
+# sdlc plugin
+docs/work/.plans/
