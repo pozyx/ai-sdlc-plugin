@@ -13,6 +13,11 @@ Notes for working on them; they load while the plugin's source is edited, never 
 
 - Tests: `python3 plugins/sdlc/tests/test_hooks.py` (CI job `hook-tests`). A change to a hook or a `bin/` script gets a
   case there; the cases build their own throwaway repos and profiles, so they don't depend on this repo.
+- A project without a profile, here or on the default branch, isn't set up: every hook stays silent there
+  (`sdlc_config.set_up()`; `session_context.py` prints one line). The exception is `reviewer_git_only.py`: its limit
+  belongs to that agent, wherever it runs.
+- `hooks.json` starts each script through `run.sh`, which handles a missing `python3`. A guard also gets
+  `"onFailure": "block"`, so a crash or a time-out blocks the call.
 - Project settings come only from the profile (`.claude/sdlc.json`), through `sdlc_config.py`. A profile that can't be
   read makes a guard ask or deny, never allow.
 - A hook runs from wherever the plugin is installed: it finds the plugin's files from `__file__`

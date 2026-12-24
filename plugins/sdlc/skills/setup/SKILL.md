@@ -26,6 +26,8 @@ a newer plugin version needs.
 - **Explain before asking.** The user may not know the process's terms. Each question first says in plain words what
   the setting is and what it does in this project ("What the settings mean", below), then the proposal and why, then
   the question. A file shown for approval gets a line per key or rule group under it, not just the JSON.
+- **First read `${CLAUDE_PLUGIN_ROOT}/instructions.md`** if its text isn't in this conversation: in a project without a profile
+  the hooks don't add it. Where it says CLAUDE_PLUGIN_ROOT, that is the folder it is in. From the profile's first write on, the guards are active too.
 - Never open, list or name what is inside a sealed path. Never handle a secret: a token goes from the user to GitHub.
 - `<default>` is the repo's default branch (the session context names it).
 
@@ -35,15 +37,17 @@ Say it this way, in the user's terms, before asking about one:
 - **Project profile** (`.claude/sdlc.json`): the facts the plugin needs about this project; the hooks, skills and
   agents read it. Committed, so the team shares it.
 - **Build and test commands:** the checks Claude runs. After every turn that changed code, the Stop hook runs the
-  tests and won't let the turn end on red, so they should be quick.
+  tests and won't let the turn end on red, so they should be quick. It stops them after 280 seconds; a project whose tests
+  take over a minute or two gets a quicker command for that hook (`stopTests.command`), and verify still runs them all.
 - **Formatter:** runs on each file right after Claude edits it, so the code keeps the project's style.
 - **Code and test folders** (`paths.code`, `paths.tests`): which changes count as code, so the tests run and a review
   is needed for them. **Generated** files: reviews and searches skip them. **Review-free** paths (default `docs/`):
   changes there need no new code review before a PR.
 - **Failure lines:** a pattern that picks out the lines saying what broke, so a red run shows those instead of the
   last 40 lines of output.
-- **Sealed paths:** files or folders Claude must never see. Every tool that would read, search or list them is
-  blocked, and Claude is told never to name them. For real customer data, secrets kept in files, an answer key.
+- **Sealed paths:** files or folders Claude must never see. The guards block every call that names one or
+  searches from above it, and Claude is told never to name them. It is a guardrail, not a lock: a program that reads a whole
+  folder by itself (a copy, an archive, a test run) and git commands that print old content can still show them. For real customer data, secrets kept in files, an answer key.
 - **Protected paths:** files Claude may change, but only after asking you each time. For generated or vendored code,
   infrastructure.
 - **The app** (`app`): how `/sdlc:verify` starts a second copy of the app on its own port, with its data in a scratch
@@ -95,7 +99,8 @@ Say it this way, in the user's terms, before asking about one:
     `mvn -q test`, or `./gradlew assemble` and `./gradlew test`. Anything else: ask.
 
   Check each command exists (`command -v`), and run the build and the tests once: they must pass, and their time
-  matters, because the Stop hook runs the tests at the end of every turn that changed code. A formatter must be fast
+  matters, because the Stop hook runs the tests at the end of every turn that changed code. Over two minutes: propose a
+  `stopTests.command` that runs a quick part of them (the unit tests, or only what changed). A formatter must be fast
   and take one file.
 - **Folders:** code (`src/`, `lib/`, `app/`, …) and tests (`tests/`, `test/`, `__tests__/`, or `**/*_test.go` next to
   the code). Add to the code paths the build files that change what the tests run against: solution or project files,

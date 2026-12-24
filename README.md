@@ -16,9 +16,9 @@ In Claude Code, in the project you want to use it in:
 /plugin install sdlc@ai-sdlc
 ```
 
-Choose the **project** or **local** scope: for now the plugin also acts in projects that aren't set up for it. Then run `/sdlc:setup`.
+Then run `/sdlc:setup`. In a project that isn't set up, the plugin does nothing but say so once per session.
 
-It needs `git`, `python3` and the [GitHub CLI](https://cli.github.com) (`gh`, logged in), on Linux, macOS or Windows with WSL. Windows without WSL
+It needs Claude Code 2.1.295 or newer, `git`, `python3` 3.9 or newer and the [GitHub CLI](https://cli.github.com) (`gh`, logged in), on Linux, macOS or Windows with WSL. Windows without WSL
 is untested. GitHub is the only issue tracker it works with.
 
 What it does and how to set it up: [plugins/sdlc/README.md](plugins/sdlc/README.md).

@@ -22,7 +22,7 @@ A guardrail against forgetting the review, not a sandbox. Known holes: `gh api` 
 GitHub MCP tool, editing the record by hand; merges that resolve conflicts by hand or bring in a branch other than the
 default one aren't counted as the branch's own changes, while a fast-forward of the default branch into the branch is
 (a safe false alarm). It reads the local branch, so commits that are only on GitHub (a stale local branch named with
-`--head`) aren't seen. Fails closed: if git can't answer within the time limit, or the profile can't be read, it denies.
+`--head`) aren't seen. In a project that isn't set up (no profile) it does nothing. Fails closed: if git can't answer within the time limit, or the profile can't be read, it denies.
 """
 from __future__ import annotations
 
@@ -40,7 +40,6 @@ import sdlc_config as cfg  # noqa: E402
 import worktree  # noqa: E402
 
 PR_CREATE = re.compile(r"(?:^|[\s;&|(`$])gh\s+pr\s+create\b")  # fallback when the line can't be parsed
-KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "time"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
 STATE_FILE = "sdlc-reviewed.json"
 DEADLINE = time.monotonic() + 20  # the hook's own timeout is 30 s; a timeout would let the PR through
@@ -54,7 +53,8 @@ def git(root: str, *args: str) -> str | None:
         return None
     try:
         # quotePath off: otherwise git quotes a name like docs/poznámky.md, and it matches no path.
-        r = subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=root, capture_output=True, text=True, timeout=min(4, left))
+        r = subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=root, capture_output=True,
+                           encoding="utf-8", errors="surrogateescape", timeout=min(4, left))
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout.strip() if r.returncode == 0 else None
@@ -83,9 +83,7 @@ def mentions_pr_create(command: str) -> bool:
     except ValueError:
         return bool(PR_CREATE.search(text))
     for tokens in commands:
-        while tokens and tokens[0] in KEYWORDS:
-            tokens = guard_bash.unwrap(tokens[1:])
-        if tokens[:3] == ["gh", "pr", "create"]:
+        if guard_bash.program(tokens) == "gh" and tokens[1:3] == ["pr", "create"]:
             return True
     return False
 
@@ -102,6 +100,7 @@ def simple_form(command: str, cwd: str, project: str) -> tuple[str, list[str]] |
     try:
         lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
+        lexer.commenters = ""  # shlex would cut the line at any #, bash only at one that starts a word
         tokens = list(lexer)
     except ValueError:
         return ON_ITS_OWN
@@ -209,6 +208,8 @@ def main() -> None:
     if not mentions_pr_create(command):
         return
     try:
+        if not cfg.set_up(worktree.work_root(event)):
+            return
         form = simple_form(command, event.get("cwd") or worktree.project_dir(event), worktree.project_dir(event))
         reason = form if isinstance(form, str) else check(*form)
     except Exception as exc:  # fail closed: the PR is held when the gate can't check it

@@ -37,7 +37,6 @@ jobs:
   # Not on PRs, and not in the `ci` job below: a Mac machine can take very long to come, and GitHub
   # cancels a job that waits too long (seen after about 15 minutes): run it again. Green on main before a release.
   hook-tests-mac:
-    name: hook-tests (macos-latest, Python ${{ matrix.python }})
     if: github.event_name != 'pull_request'
     runs-on: macos-latest
     strategy:

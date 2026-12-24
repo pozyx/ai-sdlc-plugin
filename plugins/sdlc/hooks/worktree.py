@@ -6,13 +6,15 @@ that holds the event's cwd, or the file being edited. A checkout only counts if 
 """
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 
 
 def _git(cwd: str, *args: str) -> str | None:
     try:
-        r = subprocess.run(["git", "rev-parse", *args], cwd=cwd, capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["git", "rev-parse", *args], cwd=cwd, capture_output=True, encoding="utf-8",
+                           errors="surrogateescape", timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout.strip() if r.returncode == 0 else None
@@ -28,6 +30,12 @@ def _checkout(path: str, project: str) -> str | None:
     if root and _git(folder, *common) == _git(project, *common):
         return os.path.realpath(root)
     return None
+
+
+@functools.lru_cache(maxsize=None)
+def checkout_of(folder: str, project: str) -> str:
+    """As _checkout, remembered for one hook run; the project itself for a folder outside its checkouts."""
+    return _checkout(folder, project) or project
 
 
 def project_dir(event: dict) -> str:

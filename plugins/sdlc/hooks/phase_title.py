@@ -116,8 +116,9 @@ def main() -> int:
         text = ""
         if relevant(event):
             root = work_root(event)
-            note_start(event, root)
-            text = note(event, root)
+            if cfg.set_up(root):
+                note_start(event, root)
+                text = note(event, root)
     except Exception:  # best effort: never block a tool call
         return 0
     if text:

@@ -9,15 +9,18 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
 HOOKS = os.path.join(PLUGIN, "hooks")
 BIN = os.path.join(PLUGIN, "bin")
+WORKERS = min(8, (os.cpu_count() or 2) * 2)  # the cases mostly wait for the hooks they start
 REVIEWER = "sdlc:code-reviewer"
 SEALED = "docs/.sealed"
 
@@ -74,6 +77,10 @@ REPO = make_repo("repo", {"sealedPaths": [SEALED], "protectedPaths": ["src/Gener
 BARE = make_repo("bare")  # no profile
 BROKEN = make_repo("broken", "not json")
 WRONG = make_repo("wrong", {"sealedPaths": SEALED})  # a string, not a list
+SEARCH_REPO = make_repo("search", {"sealedPaths": ["data/private"]})
+write(SEARCH_REPO, "data/private/a.md", "x")
+write(SEARCH_REPO, "data/open/b.md", "x")
+write(SEARCH_REPO, "src/a.cs", "x")
 PLUG = os.path.join(BASE, "plug")  # an installed-looking plugin outside any repo
 write(PLUG, ".claude-plugin/plugin.json", '{"name": "sdlc"}')
 write(PLUG, "bin/sdlc-x", "#!/bin/sh\n")
@@ -142,11 +149,73 @@ BASH = [
     # Quote splitting: bash joins the pieces before the command runs.
     ("cat docs/'.sea''led'/x.md", "deny"), ("cat docs/.sea\\led/x.md", "deny"), ("cat docs/\".sea\"led/x.md", "deny"),
     ("cd docs && cat .sealed/x.md", "deny"),
+    # Ordinary spellings: git's global options, a full path, shell keywords, long options, lines that go on.
+    ("git -C sub push --force", "deny"), ("git -c user.name=x push -f", "deny"), ("git -C sub reset --hard", "deny"),
+    ("git --git-dir=x/.git push origin +main", "deny"), ("git push --mirror", "deny"), ("git clean --force -d", "ask"),
+    ("git -C sub checkout .", "ask"), ("git -C sub push -u origin x", None), ("/bin/rm -rf x", "deny"),
+    ("/usr/bin/git push -f", "deny"), ("/usr/bin/sudo /bin/rm -rf x", "deny"), ("if true; then rm -rf x; fi", "deny"),
+    ("for d in a b; do rm -rf $d; done", "deny"), ("while true; do git push -f; done", "deny"), ("! rm -rf x", "deny"),
+    ("clean() { rm -rf x; }", "deny"), ("(cd x); rm -rf y", "deny"), ("bash -lc 'rm -rf x'", "deny"),
+    ("find . -name obj -exec rm -rf {} +", "deny"), ("find . -name obj | xargs rm -rf", "deny"),
+    ("git push \\\n  --force", "deny"), ("rm \\\n  -rf x", "deny"), ("echo a#b; rm -rf x", "deny"),
+    ("ls # then rm -rf x", None), ("ls # don't; rm -rf x", None), ("git commit -m 'one\nrm -rf two\nthree'", None),
+    ("git commit -m \"one\nrm -rf two\"", None), ("echo don't\nrm -rf x", "deny"),
+    # A redirection after the target doesn't hide it.
+    ("cp /tmp/x .github/workflows/ci.yml 2>/dev/null", "ask"), ("cp .github/workflows/ci.yml /tmp/x 2>/dev/null", None),
+    # Reading an installed copy, or a plugin's data folder, isn't a write into it.
+    ("cp ~/.claude/plugins/data/m/x.json /tmp/x", None),
+    ("S=/tmp/s; cp ~/.claude/plugins/data/m/x $S/x; cat ~/.claude/plugins/cache/m/p/1/y > $S/y", None),
+    ("T=~/.claude/plugins/cache/m/p/1; cp $T/a.md docs/", None), ("sed 's/a/b/' ~/.claude/plugins/cache/m/p/1/a > \"$HOME/a\"", None),
+    ("cd ~/.claude/plugins/cache/m && cp a /tmp/a", None), ("find ~/.claude/plugins/cache -name x -exec grep y {} +", None),
+    ("(cd ~/.claude/plugins/cache/m && ls); touch lib/x", None), ("(cd ~/.claude/plugins/cache/m && rm x); ls", "deny"),
+    ("(cd ~/.claude/plugins/cache/m; (cd /tmp && ls); rm x)", "deny"), ("N=$(cd ~/.claude/plugins/cache/m && ls | wc -l); touch x", None),
+    ("case $x in a) cd ~/.claude/plugins/cache/m; rm y ;; esac", "deny"),
+    ("S=$PWD; cd ~/.claude/plugins/cache/m && cp a.md $S/", None), ("out=$(pwd); cd ~/.claude/plugins/cache/m && cp f \"$out/\"", None),
+    ("cd ~/.claude/plugins/cache/m && cp /tmp/a $PWD/a", "deny"), ("cd ~/.claude/plugins/cache/m && S=$PWD; cp /tmp/a $S/a", "ask"),
+    ("T=~/.claude/plugins/cache/m/p/1; cp a $T/x", "deny"), ("cd ~/.claude/plugins/cache/m && cp /tmp/a a", "deny"),
+    ("find ~/.claude/plugins/cache -name x -delete", "deny"), ("find ~ -path '*/.claude/plugins/cache/*' -delete", "deny"),
+    ("find . -path './.github/workflows/*' -delete", "ask"), ("find . -path '*/.github/workflows/*' -exec rm {} +", "ask"),
+    ("find . -path '*/.github/workflows/*' -exec grep x {} +", None), ("find ~/.claude/plugins/cache -name x -exec rm {} +", "deny"),
+    ("cp ~/.claude/plugins/cache/m/a $UNKNOWN_PLACE/a", "ask"),  # can't tell where it goes
+    ("rm -r tmp && cd .github/workflows && ls", None), ("cd .github/workflows && rm ci.yml", "ask"),  # only an earlier cd counts
+    # Names count as whole path segments.
+    ("echo x > src/GeneratedNot/a.cs", None), ("echo x > docs/.github/workflows-notes.md", None),
 ]
-# Without a profile nothing is sealed; a profile that can't be used makes every command ask (fail closed).
+# A search from above, or a wildcard, that would run into a sealed path which is there (SEARCH_REPO).
+BASH_SEARCH = [
+    ("grep -r x data", "deny"), ("grep -rn x .", "deny"), ("grep -r x", "deny"), ("grep --recursive x data", "deny"),
+    ("grep -r -A 3 x", "deny"), ("rg x", "deny"), ("rg -n x data", "deny"), ("rg -e x data", "deny"), ("git grep x", "deny"),
+    ("find .", "deny"), ("find data -name '*.md'", "deny"), ("find", "deny"), ("ls -R", "deny"), ("tree", "deny"),
+    ("cd data && grep -r x .", "deny"), ("cd data && ls -R", "deny"), ("cat data/*", "deny"), ("cat data/*/a.md", "deny"),
+    ("head data/[p]rivate/a.md", "deny"), ("D=data; grep -r x $D", "deny"), ("grep -r x d*", "deny"), ("fd x", "deny"),
+    ("grep -rE 'pat' src", None), ("grep -r -E x src", None), ("grep -rne pat src", None), ("fd -e md . src", None), ("rg -tpy x src", None),
+    ("grep -rne pat", "deny"), ("grep -rE pat data", "deny"), ("rg --files-with-matches x", "deny"), ("rg --files src", None),
+    ("fd -e md", "deny"), ("grep -r x src", None), ("grep -rn data src", None), ("rg data src", None), ("rg -A 3 x src", None), ("grep x src/a.cs", None),
+    ("find src -name '*.cs'", None), ("find . -maxdepth 1", None), ("find . -maxdepth 2", "deny"), ("ls", None), ("ls data", None),
+    ("grep -r x {src,data}", "deny"), ("rg x {src,data}", "deny"), ("cat {src,data}/*/*", "deny"), ("cat {src,data}/private/a.md", "deny"),
+    ("cat data/{open,private}/a.md", "deny"), ("ls -R {src,data}", "deny"), ("find {src,data} -name x", "deny"), ("cat d{ata,oc}/*/*", "deny"),
+    ("grep -r x {src,lib}", None), ("cat {src,data/open}/*", None), ("cat data/{open,other}/b.md", None), ("grep -rE 'a{1,2}' src", None),
+    # A wildcard folder counts only when it can match the way to the sealed path.
+    ("grep -rn x data/*.md", None), ("rg x data/*.md", None), ("grep -rn x ./data/*.md", None), ("rg x data/[a-o]*", None),
+    ("grep -rn x data/*.{md,txt}", None), ("cd data && grep -rn x *.md", None), ("grep -rn x *.md", None),
+    ("grep -rn x data/*", "deny"), ("rg x data/*", "deny"), ("grep -rn x data/pri*", "deny"), ("rg x data/[^x]*", "deny"),
+    ("grep -rn x data/**/*.md", "deny"), ("grep -rn x *", "deny"), ("cd data && rg x *", "deny"), ("grep -rn x */../data", "deny"),
+    ("grep -rn x data/*.md data", "deny"), ("cd src && grep -r x .", None), ("(cd src && ls); grep -r x .", "deny"), ("(cd data && ls); grep -r x src", None), ("tree -L 1", None), ("cat src/*", None), ("echo '*' \"data/*\"", None),
+    ("grep -r 'x.*' src", None), ("echo x | grep x", None), ("find data/open", None), ("cat data/*.md", None),
+]
+SEARCH = [
+    ("Grep", {"pattern": "x"}, "deny"), ("Grep", {"pattern": "x", "path": "data"}, "deny"),
+    ("Grep", {"pattern": "x", "path": "src"}, None), ("Grep", {"pattern": "x", "path": "src/a.cs"}, None),
+    ("Glob", {"pattern": "**/*.md"}, "deny"), ("Glob", {"pattern": "**/*", "path": "data"}, "deny"),
+    ("Glob", {"pattern": "data/*"}, "deny"), ("Glob", {"pattern": "src/**/*.cs"}, None), ("Glob", {"pattern": "*.md"}, None),
+    ("Glob", {"pattern": "**/*.cs", "path": "src"}, None), ("Glob", {"pattern": "{src,data}/**"}, "deny"),
+    ("Glob", {"pattern": "{src,data}/*/*"}, "deny"), ("Glob", {"pattern": "data/{open,private}/*"}, "deny"),
+    ("Glob", {"pattern": "{src,lib}/**/*.{cs,md}"}, None), ("Glob", {"pattern": "data/open/*.{md,txt}"}, None),
+]
+# Without a profile the project isn't set up: nothing is guarded. A profile that can't be used makes every command ask (fail closed).
 BASH_PROFILES = [
-    (BARE, "cat docs/.sealed/x.md", None), (BARE, "echo x > .github/workflows/ci.yml", "ask"),
-    (BARE, "rm -rf bin", "deny"), (BROKEN, "git status", "ask"), (WRONG, "git status", "ask"),
+    (BARE, "cat docs/.sealed/x.md", None), (BARE, "echo x > .github/workflows/ci.yml", None),
+    (BARE, "rm -rf bin", None), (BROKEN, "git status", "ask"), (WRONG, "git status", "ask"),
 ]
 REVIEWER_CASES = [
     ("git diff main...HEAD", None), ("git diff --stat origin/main", None), ("git log --oneline -10", None),
@@ -197,18 +266,28 @@ EDIT = [
     ("MultiEdit", {"file_path": "src/a.cs", "edits": [{"old_string": "a", "new_string": "b"}]}, None),
 ]
 EDIT_PROFILES = [
-    (BARE, "Edit", {"file_path": "docs/.sealed/x.md"}, None), (BARE, "Edit", {"file_path": ".github/workflows/ci.yml"}, "ask"),
+    (BARE, "Edit", {"file_path": "docs/.sealed/x.md"}, None), (BARE, "Edit", {"file_path": ".github/workflows/ci.yml"}, None),
     (BROKEN, "Read", {"file_path": "src/a.cs"}, "ask"), (WRONG, "Edit", {"file_path": "src/a.cs"}, "ask"),
 ]
 
 
 def guard_cases():
-    for cmd, want in BASH:
-        got = decision(run("guard_bash.py", {"cwd": REPO, "tool_name": "Bash", "tool_input": {"command": cmd}}, REPO).stdout)
-        yield got == want, f"{str(got):5} Bash  {cmd}"
+    def bash(root, cmd):
+        return decision(run("guard_bash.py", {"cwd": root, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for (cmd, want), got in zip(BASH, pool.map(lambda c: bash(REPO, c[0]), BASH)):
+            yield got == want, f"{str(got):5} Bash  {cmd}"
+        for (cmd, want), got in zip(BASH_SEARCH, pool.map(lambda c: bash(SEARCH_REPO, c[0]), BASH_SEARCH)):
+            yield got == want, f"{str(got):5} Bash  (sealed data/private) {cmd}"
     for root, cmd, want in BASH_PROFILES:
         got = decision(run("guard_bash.py", {"cwd": root, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
         yield got == want, f"{str(got):5} Bash  ({os.path.basename(root)} profile) {cmd}"
+    for tool, tool_input, want in SEARCH:
+        got = decision(run("protect_paths.py", {"cwd": SEARCH_REPO, "tool_name": tool, "tool_input": tool_input}, SEARCH_REPO).stdout)
+        yield got == want, f"{str(got):5} {tool:5} (sealed data/private) {json.dumps(tool_input)}"
+    got = decision(run("guard_bash.py", {"cwd": f"{SEARCH_REPO}/data", "tool_name": "Bash", "tool_input": {"command": "cat */a.md"}}, SEARCH_REPO).stdout)
+    yield got == "deny", f"{str(got):5} Bash  (session in data/) cat */a.md"
     for cmd, want in REVIEWER_CASES:
         event = {"cwd": REPO, "tool_name": "Bash", "agent_type": REVIEWER, "tool_input": {"command": cmd}}
         got = decision(run("reviewer_git_only.py", event, REPO).stdout)
@@ -289,6 +368,10 @@ case "$1 $2" in
     case $FAKE_GH_MODE in
       green|partheld) printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0 ;;
       fail) printf 'build\tfail\t1s\thttps://x/job/222\t\n'; exit 1 ;;
+      mixed)  # one failed at once, another is pending for a few calls
+        n=$(cat "$FAKE_GH_STATE" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_GH_STATE"
+        (( n >= 4 )) && { printf 'build\tfail\t1s\thttps://x/job/222\t\nreview\tpass\t1s\thttps://x/job/444\t\n'; exit 1; }
+        printf 'build\tfail\t1s\thttps://x/job/222\t\nreview\tpending\t0\thttps://x/job/444\t\n'; exit 1 ;;
       pending|slow) printf 'build\tpending\t0\thttps://x/job/333\t\n'; exit 8 ;;
       late)  # the first check passes, then a second one registers and stays pending for a few calls
         n=$(cat "$FAKE_GH_STATE" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_GH_STATE"
@@ -327,11 +410,12 @@ def script_cases():
         ("held", ["7"], 2, "Approve workflows to run"), ("held", ["7", "--now"], 2, "https://x/pull/7"),
         ("partheld", ["7"], 2, "Approve workflows to run"),  # one check green, the others held and not listed
         ("noauth", ["7"], 2, "gh auth login"), ("green", ["x"], 2, "usage"),
+        ("mixed", ["7"], 1, "review\tpass"),  # one failed: still waits for the others
         ("late", ["7"], 0, "Review text"),  # waits again for a check that registered late
     ]:
         if os.path.exists(state):
             os.remove(state)
-        budget = {"PR_STATUS_TIMEOUT": "20"} if mode == "late" else {}  # room on a slow runner
+        budget = {"PR_STATUS_TIMEOUT": "20"} if mode in ("late", "mixed") else {}  # room on a slow runner
         r = subprocess.run([os.path.join(BIN, "sdlc-pr-status"), *args], capture_output=True, text=True, timeout=30,
                            env={**env, "FAKE_GH_MODE": mode, **budget})
         out = r.stdout + r.stderr
@@ -399,6 +483,8 @@ def review_gate_cases():
     git(repo, "switch", "-q", "-c", "31-x")
     commit(repo, "src/a.cs")
     pr = "gh pr create --title t --body-file b.md"
+    yield gate(pr) is None, "None  Gate  project not set up: nothing is held"
+    write(repo, ".claude/sdlc.json", "{}")
     yield gate(pr) == "deny", "deny  Gate  no review recorded"
     yield gate("git status") is None, "None  Gate  other commands pass"
     for cmd in ["git commit -m 'gate: hold gh pr create'", "cat >> n.md <<'EOF'\nthen gh pr create\nEOF",
@@ -505,9 +591,10 @@ def review_gate_cases():
     yield gate(pr) == "deny", "deny  Gate  profile with no review-free paths: notes/ needs a review"
     write(repo, ".claude/sdlc.json", "not json")
     yield gate(pr) == "deny", "deny  Gate  profile can't be read"
-    os.remove(os.path.join(repo, ".claude", "sdlc.json"))
+    write(repo, ".claude/sdlc.json", "{}")
     review()
     git(repo, "worktree", "add", "-q", "-b", "32-y", tree)
+    write(tree, ".claude/sdlc.json", "{}")
     commit(tree, "src/c.cs")
     yield gate(pr, tree) == "deny", "deny  Gate  other branch in a worktree has no review"
     yield gate(f"cd {tree} && {pr}") == "deny", "deny  Gate  cd into that worktree first"
@@ -701,7 +788,8 @@ def context_cases():
             f"      Start SDLC_UNATTENDED={value!r}: {'printed' if want else 'nothing'}"
         yield "${CLAUDE_PLUGIN_ROOT}" not in got, f"      Start SDLC_UNATTENDED={value!r}: plugin path filled in"
         yield len(got) < 10000, f"      Start SDLC_UNATTENDED={value!r} under the 10,000-character cap ({len(got)})"
-    yield "No project profile" in run("session_context.py", {"cwd": BARE}, BARE).stdout, "      Start no profile: says so"
+    out = run("session_context.py", {"cwd": BARE}, BARE).stdout
+    yield "isn't set up" in out and "/sdlc:setup" in out and out.count("\n") == 1, "      Start no profile: one line, no process text"
     yield "can't be used" in run("session_context.py", {"cwd": BROKEN}, BROKEN).stdout, "      Start bad profile: says so"
     repo = make_repo("sub", {"sealedPaths": [SEALED], "commands": {"build": "make", "test": "make test"},
                              "paths": {"code": ["src/"], "generated": ["src/gen/*.g.cs"]}})
@@ -715,7 +803,7 @@ def context_cases():
     got = sub("Explore")
     yield SEALED in got and "Default branch" not in got, "      Sub   other agent: sealed paths only"
     yield sub("Explore", BARE) == "", "      Sub   other agent, no profile: nothing"
-    yield "Test: not set" in sub("sdlc:test-writer", BARE), "      Sub   own agent, no profile: says what's missing"
+    yield sub("sdlc:test-writer", BARE) == "", "      Sub   own agent, no profile: nothing"
     yield "can't be used" in sub(REVIEWER, BROKEN), "      Sub   bad profile: says so"
 
 
@@ -746,6 +834,9 @@ def phase_cases():
     yield phase.label(root, "feat/37-due-date-filter").startswith("[spec] #37"), "      Phase branch with a prefix"
     yield phase.label(root, "main") == "", "      Phase no work item: no label"
     yield phase.label(root, "137-other") == "", "      Phase 137 isn't 37"
+    yield phase.label(root, "claude/issue-37-20261224-1200").startswith("[spec] #37"), "      Phase the @claude action's branch"
+    for name in ("step-37-done", "release-37-0", "v37-x"):
+        yield phase.label(root, name) == "", f"      Phase a number further on isn't an issue: {name}"
     yield phase.label(BASE) == "", "      Phase outside a repo: no label"
     out = run("session_context.py", {"cwd": root, "source": "startup"}, root).stdout
     yield "- Work item: docs/work/37-due-date-filter/ (phase: spec)" in out, "      Start names the phase"
@@ -934,7 +1025,8 @@ def reopened_verify_cases():
 def intent_start_cases():
     """The intent skill has no work item yet: the title is the issue number it was given, until the folder exists."""
     root = make_repo("phase-intent", {})
-    git(root, "commit", "-q", "--allow-empty", "-m", "first")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "profile")
     desk = {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}
     ok, draft = "# X\n\nStatus: approved by A on 2026-12-22 (in chat)\n", "# X\n\nStatus: draft\n"
 
@@ -1193,6 +1285,321 @@ def gap_cases():
             and pr["dismiss_stale_reviews_on_push"] is False, f"      Tmpl  ruleset.json is JSON once filled ({count} approvals)"
 
 
+def set_up_cases():
+    """A project counts as set up when its profile is here or on the default branch; otherwise the hooks stay silent."""
+    def bash(root, cmd):
+        return decision(run("guard_bash.py", {"cwd": root, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
+
+    repo = make_repo("setup-old")
+    git(repo, "branch", "old")
+    write(repo, ".claude/sdlc.json", json.dumps({"sealedPaths": [SEALED], "commands": {"test": "true"}}))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "profile")
+    git(repo, "switch", "-q", "old")
+    yield not os.path.exists(os.path.join(repo, ".claude", "sdlc.json")), "      SetUp the older branch has no profile"
+    yield bash(repo, "rm -rf x") == "deny" and bash(repo, f"cat {SEALED}/a") == "deny", "deny  SetUp profile on the default branch only: guarded"
+    got = decision(run("protect_paths.py", {"cwd": repo, "tool_name": "Read", "tool_input": {"file_path": f"{SEALED}/a"}}, repo).stdout)
+    yield got == "deny", "deny  SetUp ...by the file tools too"
+    out = run("session_context.py", {"cwd": repo, "source": "startup"}, repo).stdout
+    yield "# The sdlc process" in out and "use the one on the default branch" in out and SEALED in out, "      SetUp ...and the session is told"
+    git(repo, "switch", "-q", "main")
+    write(repo, ".claude/sdlc.json", "not json")
+    git(repo, "commit", "-qam", "broken")
+    git(repo, "switch", "-q", "old")
+    yield bash(repo, "git status") == "ask", "ask   SetUp the default branch's profile can't be read: asks"
+    git(repo, "update-ref", "refs/remotes/origin/main", "main~1")
+    yield bash(repo, "git status") is None and bash(repo, "rm -rf x") == "deny", "deny  SetUp origin's state counts before the local branch"
+
+    for script, event in [
+        ("protect_paths.py", {"tool_name": "Write", "tool_input": {"file_path": f"{PLUG}/bin/sdlc-x"}}),
+        ("protect_paths.py", {"tool_name": "Grep", "tool_input": {"pattern": "x"}}),
+        ("review_gate.py", {"tool_name": "Bash", "tool_input": {"command": "gh pr create --fill"}}),
+        ("plugin_rules.py", {"tool_name": "Read", "tool_input": {"file_path": ".github/workflows/ci.yml"}}),
+        ("phase_title.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/sdlc:intent 3"}),
+        ("subagent_context.py", {"agent_type": "Explore"}), ("stop_tests.py", {}),
+    ]:
+        r = run(script, {"cwd": BARE, "session_id": "bare", **event}, BARE, {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"})
+        yield r.returncode == 0 and r.stdout + r.stderr == "", f"      SetUp no profile, silent: {script} {event.get('tool_name', '')}"
+    out = run("session_context.py", {"cwd": BARE, "source": "startup"}, BARE, {"SDLC_UNATTENDED": "1"}).stdout
+    yield "# The sdlc process" in out, "      SetUp no profile, unattended run: still gets the process"
+    yield "No project profile" in out and "use the one on the default branch" not in out, "      SetUp ...and is told that nothing guards it"
+
+
+def record_cases():
+    """review_record.py finds the reviewed branch by its commit, wherever the session runs."""
+    repo = make_repo("record", {})
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "profile")
+    tree = os.path.join(BASE, "record-tree")
+    git(repo, "worktree", "add", "-q", "-b", "5-x", tree)
+    write(tree, "src/a.cs", "a")
+    git(tree, "add", "-A")
+    git(tree, "commit", "-q", "-m", "a")
+    first = git(tree, "rev-parse", "HEAD")
+
+    def review(sha):
+        run("review_record.py", {"cwd": repo, "agent_type": REVIEWER, "last_assistant_message": f"Fine.\n\nReviewed commit: {sha}"}, repo)
+
+    def gate(command):
+        return decision(run("review_gate.py", {"cwd": repo, "tool_name": "Bash", "tool_input": {"command": command}}, repo).stdout)
+
+    pr = f"cd {tree} && gh pr create --fill"
+    review(git(repo, "rev-parse", "HEAD"))
+    yield gate(pr) == "deny", "deny  Rec   main's commit stated: no review of the branch"
+    review(first)
+    yield gate(pr) is None and gate("gh pr create --fill --head 5-x") is None, "None  Rec   branch in a worktree, session in the main checkout"
+    state = json.load(open(os.path.join(repo, ".git", "sdlc-reviewed.json")))
+    yield "main" not in state, "      Rec   nothing recorded for the default branch"
+    write(tree, "src/b.cs", "b")
+    git(tree, "add", "-A")
+    git(tree, "commit", "-q", "-m", "b")
+    yield gate(pr) == "deny", "deny  Rec   a commit after it"
+    review(git(tree, "rev-parse", "HEAD"))
+    review(first)
+    yield gate(pr) is None, "None  Rec   an older review that ends later doesn't undo the newer one"
+
+
+def record_silent_cases():
+    """review_record.py in a project without a profile: nothing is written."""
+    repo = make_repo("record-bare", branch="main")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "a")
+    git(repo, "switch", "-q", "-c", "5-x")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "b")
+    state = os.path.join(repo, ".git", "sdlc-reviewed.json")
+
+    def review():
+        return run("review_record.py", {"cwd": repo, "agent_type": REVIEWER,
+                                        "last_assistant_message": f"Reviewed commit: {git(repo, 'rev-parse', 'HEAD')}"}, repo)
+
+    r = review()
+    yield r.returncode == 0 and r.stdout + r.stderr == "" and not os.path.exists(state), "      Rec   project not set up: silent, nothing written"
+    write(repo, ".claude/sdlc.json", "{}")
+    review()
+    yield os.path.exists(state), "      Rec   ...with a profile: recorded"
+
+
+def slow_stop_cases():
+    """stop_tests.py: a command of its own, a time limit, odd output, no git."""
+    def stop(root, active=False, sid=None, **env):
+        event = {"cwd": root, "stop_hook_active": active, **({"session_id": sid} if sid else {})}
+        r = run("stop_tests.py", event, root, env)
+        return json.loads(r.stdout) if r.stdout.strip() else ("crash" if r.returncode else None)
+
+    odd = make_repo("stop-odd", {"commands": {"test": "printf 'FAIL \\377\\376 x\\n'; exit 1"}})
+    write(odd, "a.py", "a")
+    got = stop(odd)
+    yield got not in (None, "crash") and got["decision"] == "block" and "FAIL" in got["reason"], "block Stop  output that isn't UTF-8"
+    quick = make_repo("stop-quick", {"commands": {"test": "exit 1"}, "stopTests": {"command": "true"}})
+    write(quick, "a.py", "a")
+    yield stop(quick) is None, "      Stop  stopTests.command runs instead of commands.test"
+
+    mark = os.path.join(BASE, "slow-ran")
+    slow = make_repo("stop-slow", {"commands": {"test": f"echo x >> {mark}; sleep 30"}})
+    write(slow, "a.py", "a")
+    start = time.time()
+    got = stop(slow, SDLC_STOP_LIMIT="1")
+    yield time.time() - start < 15 and got["decision"] == "block" and "NOT checked" in got["reason"] \
+        and "stopTests.command" in got["reason"], "block Stop  out of time: says so once"
+    got = stop(slow, active=True, SDLC_STOP_LIMIT="1")
+    yield "decision" not in got and "systemMessage" in got and open(mark).read().count("x") == 1, \
+        "      Stop  same code again: a warning, not another run"
+    write(slow, "a.py", "b")
+    got = stop(slow, active=True, SDLC_STOP_LIMIT="1")
+    yield "decision" not in got and "NOT checked" in got["systemMessage"], "      Stop  other code, already blocked: a warning"
+
+    bare = os.path.join(BASE, "stop-nogit")
+    write(bare, ".claude/sdlc.json", json.dumps({"commands": {"test": "echo red; exit 1"}}))
+    write(bare, "a.py", "a")
+    env = {"GIT_CEILING_DIRECTORIES": BASE}
+    yield stop(bare, sid="ng", **env) is None, "      Stop  no git, nothing edited: may stop"
+    run("code_changes.py", {"cwd": bare, "session_id": "ng", "hook_event_name": "PostToolUse", "tool_name": "Edit",
+                            "tool_input": {"file_path": "a.py"}}, bare, env)
+    got = stop(bare, sid="ng", **env)
+    yield got not in (None, "crash") and got["decision"] == "block", "block Stop  no git, code edited: the tests run"
+    out = run("session_context.py", {"cwd": bare, "source": "startup"}, bare, env).stdout
+    yield "Not a git repository" in out, "      Start no git: says so"
+
+
+def runner_cases():
+    """hooks/run.sh: without a working python3 a set-up project is blocked, and any other isn't bothered."""
+    broken = os.path.join(BASE, "broken-python")
+    write(broken, "python3", "#!/bin/sh\nexit 3\n")
+    os.chmod(os.path.join(broken, "python3"), 0o755)
+    none = os.path.join(BASE, "no-python")
+    os.makedirs(none)
+    for tool in ("sh", "git", "dirname"):
+        os.symlink(shutil.which(tool), os.path.join(none, tool))
+
+    def start(script, root, path):
+        return subprocess.run([shutil.which("sh"), os.path.join(HOOKS, "run.sh"), script], input='{"cwd": "%s"}' % root, text=True,
+                              capture_output=True, env={**ENV, "PATH": path, "CLAUDE_PROJECT_DIR": root})
+
+    def reviewer(root, path, **event):
+        event = {"cwd": root, "tool_name": "Bash", "tool_input": {"command": "ls \\n $x `x` \"agent_type\":\"sdlc:code-reviewer\""}, **event}
+        return subprocess.run([shutil.which("sh"), os.path.join(HOOKS, "run.sh"), "reviewer_git_only.py"], input=json.dumps(event),
+                              text=True, capture_output=True, env={**ENV, "PATH": path, "CLAUDE_PROJECT_DIR": root})
+
+    os.symlink(shutil.which("cat"), os.path.join(none, "cat"))
+    yield reviewer(BARE, none, agent_type=REVIEWER).returncode == 2, "block Run   the reviewer agent, no python3, project not set up"
+    yield reviewer(BARE, f"{broken}:{none}", agent_type=REVIEWER).returncode == 3, "block Run   the reviewer agent, python3 fails, not set up"
+    for path, kind in ((none, None), (f"{broken}:{none}", None), (none, "other:code-reviewer")):
+        r = reviewer(BARE, path, **({"agent_type": kind} if kind else {}))
+        yield r.returncode == 0 and r.stdout + r.stderr == "", "      Run   ...anyone else there: silent, also when the command names it"
+    r = reviewer(BARE, ENV["PATH"], agent_type=REVIEWER)
+    yield decision(r.stdout) == "deny", "deny  Run   the reviewer agent, all well, not set up"
+    r = reviewer(BARE, ENV["PATH"], agent_type=REVIEWER, tool_input={"command": "git log --format='%h \\n'"})
+    yield r.returncode == 0 and r.stdout == "", "None  Run   ...one git command: its input arrives unchanged"
+    for script in ("protect_paths.py", "guard_bash.py", "review_gate.py", "reviewer_git_only.py"):
+        r = start(script, REPO, none)
+        yield r.returncode == 2 and "python3 isn't installed" in r.stderr, f"block Run   no python3: {script}"
+    r = start("session_context.py", REPO, none)
+    yield r.returncode == 0 and "python3 isn't installed" in r.stdout, "      Run   no python3: the session is told"
+    r = start("format_on_edit.py", REPO, none)
+    yield r.returncode == 0 and r.stdout + r.stderr == "", "      Run   no python3: other hooks stay quiet"
+    yield start("guard_bash.py", REPO, broken).returncode == 3, "      Run   python3 fails: passed on (hooks.json blocks on it)"
+    old = make_repo("run-old")
+    git(old, "branch", "old")
+    write(old, ".claude/sdlc.json", "{}")
+    git(old, "add", "-A")
+    git(old, "commit", "-q", "-m", "profile")
+    git(old, "switch", "-q", "old")
+    yield start("guard_bash.py", old, none).returncode == 2, "block Run   no python3, profile on the default branch only"
+    for path, what in ((none, "no python3"), (broken, "python3 fails")):
+        path = path if path == none else f"{path}:{none}"
+        r = start("guard_bash.py", BARE, path)
+        yield r.returncode == 0 and r.stdout + r.stderr == "", f"      Run   {what}, project not set up: silent"
+    event = json.dumps({"cwd": REPO, "tool_name": "Bash", "tool_input": {"command": "rm -rf x"}})
+    r = subprocess.run(["sh", os.path.join(HOOKS, "run.sh"), "guard_bash.py"], input=event, text=True, capture_output=True,
+                       env={**ENV, "CLAUDE_PROJECT_DIR": REPO})
+    yield r.returncode == 0 and decision(r.stdout) == "deny" and "Recursive force delete" in r.stdout, "deny  Run   the hook's input and answer pass through"
+
+
+def protected_name_cases():
+    """protectedPaths are paths in the checkout: the same name above it, or deeper in it, isn't one."""
+    root = make_repo("src/proj", {"protectedPaths": ["src", "db/schema"]})
+    os.makedirs(os.path.join(root, "lib"))
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "profile")
+    tree, link = os.path.join(BASE, "src", "proj-tree"), os.path.join(BASE, "proj-link")
+    git(root, "worktree", "add", "-q", "-b", "other", tree)
+    os.symlink(root, link)
+    for cwd, cmd, want in [
+        (tree, f"rm {root}/src/a", "ask"), (root, f"rm {tree}/src/a", "ask"), (root, f"cd {tree} && rm src/a", "ask"),
+        (tree, "rm src/a", "ask"), (tree, f"rm {root}/a.tmp", None), (root, f"rm {tree}/lib/src/a", None),
+        (root, f"rm {link}/src/a", "ask"), (root, f"cd {link} && rm src/a", "ask"), (root, f"rm {link}/a.tmp", None),
+        (root, "cp a --target-directory=src/", "ask"), (root, "cp a --target-directory=db/schema", "ask"), (root, "cp a -tsrc", "ask"),
+        (root, "cp a -t src", "ask"), (root, "cp a --target-directory src", "ask"), (root, "cp src/a --target-directory=lib", None),
+        (root, "cp -rt src a", "ask"), (root, "cp -t lib src/a", None), (root, "rsync -t a src/", "ask"), (root, "rsync -rt src/ lib", None),
+        (tree, f"cp {root}/a \"$UNKNOWN_PLACE\"", None), (tree, f"cp {link}/a \"$UNKNOWN_PLACE\"", None),
+        (tree, f"cp {root}/src/a \"$UNKNOWN_PLACE\"", "ask"), (f"{root}/src", "cp a \"$UNKNOWN_PLACE\"", "ask"),
+        (root, "cp a \"$UNKNOWN_PLACE\"", None), (root, f"cp {root}/a \"$UNKNOWN_PLACE\"", None),
+        (root, "echo x > notes.md", None), (root, "rm a.tmp", None), (root, f"rm {root}/a.tmp", None), (root, "rm lib/src/a", None),
+        (root, "rm src/a", "ask"), (root, f"rm {root}/src/a", "ask"), (root, "cd src && rm a", "ask"), (root, "rm /tmp/src/a", None),
+        (f"{root}/lib", "rm ../src/a", "ask"), (f"{root}/lib", "rm src/a", None), (root, "cp a db/schema/b", "ask"),
+        (root, "F=src/a; rm $F", "ask"),
+        (root, "F=src/$name; rm $F", "ask"), (root, "OUT=src/gen/$f; echo x > $OUT", "ask"), (root, "F=src/a; F=src/b; rm $F", "ask"),
+        (root, "F=lib/a; F=src/b; rm $F", "ask"), (root, "for f in src/*; do rm $f; done", "ask"), (root, "F=$(ls src); rm $F", "ask"),
+        (root, "FILES='a.tmp src/b'; rm $FILES", "ask"), (root, "FILES='a.tmp src/'$x; rm $FILES", "ask"),
+        (root, "export F=src/$x; rm $F", "ask"), (root, "F+=src/$x; rm $F", "ask"), (root, f"F={root}/src/$x; rm $F", "ask"),
+        (root, "rm $PWD/src/a", "ask"), (root, 'rm "$(pwd)/src/a"', "ask"), (root, "cd lib && rm $PWD/../src/a", "ask"),
+        (root, "echo x > $(git rev-parse --show-toplevel)/src/a", "ask"), (f"{root}/lib", "rm $CLAUDE_PROJECT_DIR/src/a", "ask"),
+        (root, "rm $(some-command)/src/a", "ask"), (root, "echo x > `some-command`/src/a", "ask"), (root, "rm {src/a,b}", "ask"),
+        (root, "rm {lib,src}/a", "ask"), (root, "touch lib/{a,b}", None), (root, "rm $PWD/a.tmp", None), (root, "rm $(pwd)/lib/src/a", None),
+        (root, "find src -name a -exec rm {} +", "ask"), (root, 'cp a "$(mktemp -d)"', None),
+        (root, "S=$PWD; cd src && cp a $S/notes", None), (root, "S=$PWD; cd lib && cp a $S/src/a", "ask"),
+        (root, "echo '" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "' > $OUT", None),  # in time
+        (root, "(cd src && ls); touch lib/x", None), (root, "(cd lib && ls); rm src/a", "ask"), (root, "(cd src; rm a)", "ask"),
+        (root, "sed -i 's/x/" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "/' lib/a", None),  # in time
+        (root, "echo '" + " ".join(['{"a":1,"b":{"c":2,"d":3}}'] * 2000) + "' > $OUT", None),
+        (root, "python3 -c 'run(\"ls > src/a\")'", "ask"), (root, "cd $D/src && rm a", "ask"),
+        (root, "find . -path '*/src/*' -delete", "ask"), (root, "find . -name a -path './src/*' -exec rm {} +", "ask"),
+        (root, "find . -regex '.*/src/.*' -delete", "ask"), (root, "find . -path '*/lib/*' -delete", None),
+        (root, "find . -name '*.tmp' -delete", None), (root, "cd $D && rm a", None),
+        (root, "F=lib/$x; rm $F", None), (root, f"F={root}/lib/$x; rm $F", None), (root, "FILES='a.tmp b.tmp'; rm $FILES", None), (root, "cp src/a \"$UNKNOWN_PLACE\"", "ask"),
+    ]:
+        got = decision(run("guard_bash.py", {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
+        yield got == want, f"{str(got):5} Prot  {cmd.replace(BASE, '')} (cwd {cwd.replace(BASE, '')})"
+
+
+def interrupted_stop_cases():
+    """When Claude Code stops the hook, the tests it started stop too."""
+    marker = os.path.join(BASE, "still-running")
+    root = make_repo("stop-killed", {"commands": {"test": f"echo x > {marker}.on; sleep 3; echo x > {marker}"}})
+    write(root, "a.py", "a")
+    hook = subprocess.Popen(["sh", os.path.join(HOOKS, "run.sh"), "stop_tests.py"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, env={**ENV, "CLAUDE_PROJECT_DIR": root})
+    hook.stdin.write(json.dumps({"cwd": root}).encode())
+    hook.stdin.close()
+    until = time.time() + 20
+    while not os.path.exists(f"{marker}.on") and time.time() < until:
+        time.sleep(0.1)
+    hook.terminate()
+    hook.wait(timeout=10)
+    time.sleep(4)
+    yield os.path.exists(f"{marker}.on") and not os.path.exists(marker), "      Stop  hook stopped from outside: its tests stop too"
+
+
+def spelling_cases():
+    """Every common way to write a command, times every common way to write a path: a write into a protected folder or an
+    installed copy is always caught, reading from it never. In one process, since these are many."""
+    sys.path.insert(0, HOOKS)
+    import guard_bash
+    root = make_repo("spelling", {"protectedPaths": ["vendor"]})
+    copy = "~/.claude/plugins/cache/m/p"
+    paths = ["vendor", "./vendor", "lib/../vendor", f"{root}/vendor", "$PWD/vendor", "${PWD}/vendor", "$(pwd)/vendor", "`pwd`/vendor",
+             "$(git rev-parse --show-toplevel)/vendor", copy, copy.replace("~", "$HOME")]
+    ends = ["", "/a", "/$x", "/*", "/{a,b}"]
+    writes = ["rm @", "rm lib @", "echo x > @", "echo x >> @", "echo x &> @", "echo x | tee -a @", "mv a @", "mv @ a", "cp a @", "cp a -t @",
+              "cp a --target-directory=@", "install -m 644 a @", "rsync -a a @", "sed -i s/a/b/ @", "touch @", "mkdir -p @", "F=@; rm $F",
+              "F=@; echo x > $F", "for f in @; do rm $f; done", "if true; then rm @; fi", "bash -c 'rm @'", "find @ -delete",
+              "find . -path '@/*' -delete", "find . -type f -path '@' -exec rm {} +", "find . -path @ -exec mv {} /tmp ';'",
+              "find . \\( -path '@/*' -o -name x \\) -delete", "find . -name .git -prune -o -path '@/*' -delete",
+              "find . -path @ -exec rm -r {} \\; -prune", "find . \\( -path @ -o -name x \\) -exec mv {} /tmp \\; -prune",
+              "find . -path '@/*' -delete -o -name x -prune", "find . ! \\( ! -path '@/*' \\) -delete",
+              "find . -path '@/*' -exec bash -c 'rm {}' ';'",
+              "find @ -exec rm {} +", "git rm @", "git checkout -- @", "(cd lib && ls); rm @", "cat <<X > @\nhi\nX"]
+    folder_writes = ["(cd @; case $x in a) rm f ;; esac)", "(cd @; case $(uname) in Linux) rm f ;; esac)",
+                     "(cd @; case `uname` in L|M) rm f ;; esac)", "(cd @; case $x in a|b) ls ;; (c) rm f ;; esac)", "(cd @ && ls > a)",
+                     "(cd @ && ls) | (cd @ && cat > a)", "cd @ && rm a", "(cd @; rm a)", "cd @ && cp /tmp/a ."]
+    reads = ["cp @/a /tmp/x", "cp -r @ /tmp/x", "cp @/a lib/", "cp @/a $PWD/lib/", "cp @/a $(pwd)/x", "cp -t lib @/a", "cat @/a > lib/x",
+             "cat @/a >> $PWD/x", "cat @/a 2>/dev/null", "cat @/a | tee lib/x", "sed s/a/b/ @/a > lib/x", "T=@; cp $T/a lib/",
+             "T=@ && S=/tmp/s; cp $T/a $S/", "S=$PWD; cp @/a $S/", "S=$PWD; cd @ && cp a $S/x", "S=$(pwd); cd @; cat a > $S/x",
+             "(cd @ && ls) > lib/x", "N=$(cd @ && ls | wc -l); echo $N > lib/x", "(cd @; case $x in a) ls ;; esac) 2>&1 | tee lib/x",
+             "A=$(cd @ && ls); B=$(touch lib/x)", "cd @ && ls 2>&1", "sort < @/a > lib/x", "cd @ && cat a > /tmp/x", "(cd @ && ls); touch lib/x", "rm lib/x; cd @ && ls", "for f in @/*; do cp $f lib/; done",
+             "find @ -exec cat {} +", "find . -path '@/*' -exec cat {} +", "find . -not -path '@/*' -name x -delete",
+             "find . \\( -path @ -o -path ./.git \\) -prune -o -name x -exec rm {} +", "find . -not \\( -path ./.git -o -path @ \\) -delete",
+             "find . -path @ -type d -prune -o -name x -delete", "find . \\( -path ./a -o \\( -type d -path @ \\) \\) -prune -o -name x -delete",
+             "find . ! -path '@/*' -name x -delete", "find . -path @ -prune -o -name x -delete", "find . -path '@/*' -exec cp {} lib/ ';'", "bash -c 'cp @/a lib/'", "install -m 644 @/a lib/", "rsync -a @/ lib/"]
+    for shapes, places, caught in ((writes, [p + e for p in paths for e in ends], True), (folder_writes, paths, True), (reads, paths, False)):
+        for shape in shapes:
+            commands = [shape.replace("@", p) for p in places]
+            wrong = [c for c in commands if bool(guard_bash.check(c, [], ["vendor"], root, root)) != caught]
+            yield not wrong, f"{'stop ' if caught else 'None '} Spell {shape} ({len(commands)} paths)" + "".join(f"\n     wrong: {c}" for c in wrong[:5])
+
+
+def signal_cases():
+    """The tests run with the usual signals, though a shell starts a background command with SIGINT ignored."""
+    show = "import signal; print([signal.getsignal(s) == signal.SIG_IGN for s in (signal.SIGINT, signal.SIGQUIT)]); raise SystemExit(1)"
+    root = make_repo("stop-signals", {"commands": {"test": f"{sys.executable} -c '{show}'"}})
+    write(root, "a.py", "a")
+    r = subprocess.run(["sh", os.path.join(HOOKS, "run.sh"), "stop_tests.py"], input=json.dumps({"cwd": root}), text=True,
+                       capture_output=True, env={**ENV, "CLAUDE_PROJECT_DIR": root})
+    yield "[False, False]" in r.stdout, "      Stop  the tests get SIGINT and SIGQUIT as usual"
+
+
+def root_plugin_cases():
+    """With the plugin at the root of its repo, its bin/ folder isn't every path with "bin" in it."""
+    root = make_repo("root-plugin", {})
+    for folder in ("hooks", "bin", ".claude-plugin"):
+        shutil.copytree(os.path.join(PLUGIN, folder), os.path.join(root, folder), ignore=shutil.ignore_patterns("__pycache__"))
+    for cmd, want in [("rm -r src/bin/x", None), ("mkdir -p combine", None), ("rm -r node_modules/.bin", None), ("echo x > robin.md", None),
+                      ("echo x > bin/sdlc-a", "ask"), ("cp -t bin a", "ask"), ("chmod +x bin/new", "ask"), ("ls bin", None)]:
+        r = subprocess.run([sys.executable, os.path.join(root, "hooks", "guard_bash.py")], capture_output=True, text=True,
+                           input=json.dumps({"cwd": root, "tool_name": "Bash", "tool_input": {"command": cmd}}),
+                           env={**ENV, "CLAUDE_PROJECT_DIR": root})
+        yield decision(r.stdout) == want, f"{str(decision(r.stdout)):5} Root  {cmd}"
+
+
 def package_cases():
     """The plugin's own files fit together."""
     with open(os.path.join(PLUGIN, ".claude-plugin", "plugin.json")) as f:
@@ -1202,8 +1609,10 @@ def package_cases():
     for event, groups in hooks.items():
         for group in groups:
             for h in group["hooks"]:
-                script = re.search(r"\$\{CLAUDE_PLUGIN_ROOT\}/(\S+?)\"?(?:\s|$)", h["command"]).group(1)
-                yield os.path.isfile(os.path.join(PLUGIN, script)), f"      Pkg   {event}: {script} exists"
+                script = re.fullmatch(r'sh "\$\{CLAUDE_PLUGIN_ROOT\}/hooks/run\.sh" (\w+\.py)', h["command"]).group(1)
+                yield os.path.isfile(os.path.join(HOOKS, script)), f"      Pkg   {event}: {script} exists"
+                guard = event == "PreToolUse" and script not in ("code_changes.py", "phase_title.py")
+                yield (h.get("onFailure") == "block") == guard, f"      Pkg   {event}: {script} {'blocks' if guard else 'goes on'} when it fails"
     titled = {(e, g.get("matcher", "")) for e, gs in hooks.items() for g in gs for h in g["hooks"]
               if "phase_title.py" in h["command"]}
     yield titled == {("UserPromptSubmit", ""), ("PreToolUse", "Skill"), ("PostToolUse", "Edit|Write|MultiEdit|Bash")}, \
@@ -1245,12 +1654,17 @@ def package_cases():
         yield os.access(path, os.X_OK), f"      Pkg   {os.path.basename(path)} is executable"
 
 
+GROUPS = [
+    [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
+    [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
+    [started_phase_cases, reopened_verify_cases], [intent_start_cases, same_label_cases], [team_phase_cases], [runner_cases],
+    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases],
+]
 failures = 0
-for ok, label in [*guard_cases(), *worktree_cases(), *script_cases(), *review_gate_cases(), *stop_cases(), *own_change_cases(),
-                  *format_cases(), *rules_cases(), *context_cases(), *phase_cases(), *started_phase_cases(),
-                  *reopened_verify_cases(), *intent_start_cases(), *same_label_cases(),
-                  *team_phase_cases(), *gap_cases(), *package_cases()]:
-    failures += not ok
-    print("ok  " if ok else "FAIL", label.replace("\n", "\\n"))
+with ThreadPoolExecutor(WORKERS) as groups:  # each group has its own repos; printed in order
+    for results in groups.map(lambda group: [case for cases in group for case in cases()], GROUPS):
+        for ok, label in results:
+            failures += not ok
+            print("ok  " if ok else "FAIL", label.replace("\n", "\\n"))
 print(f"{failures} failure(s)")
 sys.exit(1 if failures else 0)

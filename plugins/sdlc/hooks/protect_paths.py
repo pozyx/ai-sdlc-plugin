@@ -8,8 +8,8 @@ Claude Code pipes the tool call as JSON on stdin. We answer with JSON on stdout:
 
 Rules (a deny wins over an ask):
   - sealed paths (profile `sealedPaths`): deny any of these tools, reading included. Grep and Glob are denied when
-    their path or pattern names a sealed path; a search of a folder above one can't be told apart here, which the
-    `Read(...)` deny rules that /sdlc:setup writes cover (best effort);
+    their path or pattern names a sealed path, or when they search a folder above one that exists (`Read(...)` deny
+    rules only hide it from them as best they can);
   - an installed copy of a plugin or a cloned marketplace (~/.claude/plugins/cache, .../marketplaces): deny edits, the
     next update replaces them; change the plugin's source instead;
   - ask before an edit of the project profile, a workflow file, a plugin's bin/ script (they run without a permission
@@ -19,12 +19,13 @@ Limit: this only sees these tools. A Bash command such as `echo > file` bypasses
 deny rules are for.
 
 Paths are resolved against the checkout they're in (the main checkout or a worktree), so the rules hold in every
-worktree. Fails closed: input it can't read is denied, and a profile it can't read makes every call ask.
+worktree. In a project that isn't set up (no profile) it does nothing. Fails closed: input it can't read is denied, and a profile it can't read makes every call ask.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -32,6 +33,7 @@ import sdlc_config as cfg  # noqa: E402
 import worktree  # noqa: E402
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+SEARCH_TOOLS = {"Grep", "Glob"}
 PATH_KEYS = {"Read": ("file_path",), "Grep": ("path",), "Glob": ("path",), "NotebookEdit": ("notebook_path",)}
 PATTERN_KEYS = {"Grep": ("glob",), "Glob": ("pattern",)}
 WORKFLOWS = ".github/workflows"
@@ -52,10 +54,25 @@ def inputs(event: dict) -> tuple[str, list[str], list[str]]:
     return tool, [p for p in paths if p], [p for p in patterns if p]
 
 
+def runs_into_sealed(tool: str, folder: str, patterns: list[str], root: str, sealed: list[str]) -> str | None:
+    """The sealed path that a Grep or Glob of this folder would reach without naming it."""
+    if tool == "Grep":
+        return cfg.sealed_below(folder, root, sealed)
+    for pattern in [p for given in patterns for p in cfg.braces(given)]:
+        full = os.path.join(folder, pattern)
+        if "**" in pattern:
+            hit = cfg.sealed_below(re.split(r"[*?\[{]", full, maxsplit=1)[0].rpartition("/")[0] or "/", root, sealed)
+        else:
+            hit = cfg.sealed_by_glob(os.path.normpath(full), root, sealed, hidden=True)
+        if hit:
+            return hit
+    return None
+
+
 def check(event: dict):
     """Return (decision, reason), or None for the normal permission flow."""
     tool, paths, patterns = inputs(event)
-    if not paths and not patterns:
+    if not paths and not patterns and tool not in SEARCH_TOOLS:
         return None
     work = worktree.work_root(event)
     located = []
@@ -64,7 +81,10 @@ def check(event: dict):
         rel = os.path.relpath(target, root).replace(os.sep, "/")
         located.append((root, target, None if rel == ".." or rel.startswith("../") else rel))
     try:
-        profiles = {root: cfg.load(root) for root in {work} | {r for r, _, _ in located}}
+        found = {root: cfg.find(root) for root in {work} | {r for r, _, _ in located}}
+        if all(profile is None for profile in found.values()):
+            return None
+        profiles = {root: profile or {} for root, profile in found.items()}
         sealed = {root: cfg.sealed_paths(p) for root, p in profiles.items()}
         protected = {root: cfg.protected_paths(p) for root, p in profiles.items()}
     except cfg.ProfileError as exc:
@@ -77,6 +97,12 @@ def check(event: dict):
         for path in sealed[work]:
             if cfg.segment_named(pattern, path):
                 return "deny", f"the pattern {pattern!r} names {path}, which is sealed (sealedPaths in {cfg.PROFILE})"
+    if tool in SEARCH_TOOLS:
+        root, folder = (located[0][0], located[0][1]) if located else (work, os.path.realpath(event.get("cwd") or work))
+        path = runs_into_sealed(tool, folder, patterns, root, sealed[root])
+        if path:
+            return "deny", (f"this search would run into {path}, which is sealed (sealedPaths in {cfg.PROFILE}). Search "
+                            "the other folders by name instead")
     if tool not in EDIT_TOOLS and tool:
         return None
 

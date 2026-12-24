@@ -10,7 +10,12 @@ Where the report comes from: `last_assistant_message` in the event (usually ther
 live stop without it has been seen), else `agent_transcript_path`, whose last assistant entry holds the report, as text or as
 the input of the hand-back tool call. That transcript format isn't documented, so the field is tried first.
 
+It is recorded for every local branch that contains the commit, except the default one: the reviewed branch may be
+checked out in another folder than the session's (a worktree), and a branch that builds on a reviewed commit has it
+reviewed too; the gate looks at what came after it.
+
 Stores {branch: sha} in the repo's git folder (shared by worktrees, never committed). Never blocks the subagent.
+In a project that isn't set up (no profile) it does nothing.
 """
 from __future__ import annotations
 
@@ -75,16 +80,22 @@ def main() -> None:
     if not found:
         return
     root = worktree.work_root(event)
-    branch = review_gate.git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    if not cfg.set_up(root):
+        return
     sha = review_gate.git(root, "rev-parse", "--verify", "--quiet", f"{found[-1]}^{{commit}}")
     path = review_gate.state_path(root)
-    if not branch or branch == "HEAD" or not sha or not path:
+    if not sha or not path:
         return
-    # The stated commit must be on this branch: a review of some other line of work doesn't count here.
-    if review_gate.git(root, "merge-base", "--is-ancestor", sha, "HEAD") is None:
+    holding = review_gate.git(root, "for-each-ref", "--contains", sha, "--format=%(refname:lstrip=2)", "refs/heads") or ""
+    branches = set(holding.splitlines()) - {cfg.default_branch(root)}
+    if not branches:
         return
     data = review_gate.load(path)
-    data[branch] = sha
+    for branch in branches:
+        # An older commit than the one on record would undo a newer review of that branch.
+        if not data.get(branch) or review_gate.git(root, "merge-base", "--is-ancestor", sha, data[branch]) is None \
+                or data[branch] == sha or review_gate.git(root, "merge-base", "--is-ancestor", data[branch], branch) is None:
+            data[branch] = sha
     fd, tmp = tempfile.mkstemp(prefix="sdlc-reviewed.", dir=os.path.dirname(path))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
