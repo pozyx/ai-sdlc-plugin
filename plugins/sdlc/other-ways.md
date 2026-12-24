@@ -12,6 +12,7 @@ security or permissions. A bug with a clear cause fits. Claude suggests the shor
 2. **Test first** if behaviour changes: a test that fails without the change, committed on its own as in the build. Then the change, build and tests green.
 3. **Product docs:** if it changes what users see or can do, the same PR updates `docs/features.md` and `docs/user-guide.md` (or what the project uses for them).
 4. **Code review** by a fresh `sdlc:code-reviewer`; its findings are triaged with the user as always.
+   The PR's text lists them with what was decided on each (or "no findings"): there is no `review.md`, and a retro reads them there.
 5. **PR** with "Closes #<n>", what changed, and how it was checked. For a web app it also says what was tried in the browser, or that nobody tried it.
    Wait for the checks and read their comments ("PRs" in the sdlc instructions).
 6. **One approval, for the merge.** Solo: "PR #<n> is ready. Approve for merge?", and after "approve for merge" in the user's own message put it on
@@ -53,6 +54,10 @@ By a new PR, never by rewriting `<default>`. It gets a code review, the checks a
 6. **Reopen the issue** with the reason, and ask: try again, or drop it?
    - **Again:** on a new branch `<issue#>-<slug>-2`, once the undo is merged. The old `review.md` becomes `review-1.md`, and `intent.md` and the files after it go back
      to `Status: draft`. Each is checked against what went wrong and approved again.
+     **The code doesn't come back by merging the old branch:** its commits are in the history of `<default>` already, so git says "Already up to date". The plan says which
+     way, and it's the first step of the build: revert the undo (`git revert -m 1 --no-commit <the undo's merge commit>`, then bring the item's files and the undo's
+     migration back with `git restore`, as in 2) and fix what went wrong, or build the change anew.
+     With stored data it needs **another new migration**, either way: databases have run both the first one and the one that undid it, so both stay.
    - **Drop:** as below, but the item's files are on `<default>`, so the status line goes into the undo's PR, or into one of its own if that is merged.
 
 ## Pausing an item
@@ -60,13 +65,14 @@ By a new PR, never by rewriting `<default>`. It gets a code review, the checks a
 The user stops for now and wants to come back.
 
 1. Commit what is there, as it is ("paused" in the message; red tests are fine to commit). The Stop hook holds a turn that ends on red tests: then leave the
-   failing tests out of the run in the way the test tool offers (skip, with "paused #<n>"), commit that too, and list them in the comment below.
+   failing tests out of the run in the way the test tool offers (skip, with "paused #<n>"), commit that too ("paused #<n>" in the message), and list them in the comment below.
 2. Ask, then push the branch, so that nothing exists on one computer only.
 3. A comment on the issue: where the work stands, what comes next, why it stopped. The issue stays open.
 4. An open PR becomes a draft: `gh pr ready <n> --undo`. Where GitHub's plan has no drafts (private repos on the free plan), say "paused, don't merge" in a comment on it.
 
-**Coming back** ("continue #<n>"): find the branch and read that comment. First take out every skip marked "paused #<n>". If `<default>` moved on, merge it into the branch and check whether the approved files still
-fit; a file that doesn't goes back to `Status: draft` ("A late change reopens" in `rules/work-items.md`). A draft PR is marked ready when the work is.
+**Coming back** ("continue #<n>"): find the branch and read that comment. If `<default>` moved on, merge it into the branch and check whether the approved files still
+fit; a file that doesn't goes back to `Status: draft` ("A late change reopens" in `rules/work-items.md`). Only when the build goes on, after any new approval, take out every
+skip marked "paused #<n>": they mustn't hide a failing test, but a turn that waits for an approval can't end on red ones. A draft PR is marked ready when the work is.
 
 ## Dropping an item
 

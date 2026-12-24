@@ -27,6 +27,7 @@ parts, and say in one line which branch they switched to or created. They don't 
 **Find it**, before looking for the item's files, because those may exist only there. The search, for a branch here or
 on GitHub: `git branch -a --no-merged origin/<default> --list '<issue#>-*' 'origin/<issue#>-*'` (the same name here and
 on `origin/` is one branch).
+A branch `undo-<issue#>-*` is an undo of the item under way: go on with that ("Undoing a merged change" in `${CLAUDE_PLUGIN_ROOT}/other-ways.md`).
 - Already on `<issue#>-*`: stay.
 - On `<default>`: if there are uncommitted changes, ask what to do with them first. Then `git pull --ff-only` and
   search. One branch: `git switch <branch>`. None: stay on `<default>` for now; it has the item's current files, if any.
