@@ -67,7 +67,8 @@ gives is as good an outcome as adding.
    - Memory: commit each promoted rule as its own topic, then delete the memory file; delete those marked delete.
      Memory lives outside the repo, so only the ones the user said yes to, and update `MEMORY.md` with them.
    - Remove the handled lines from `docs/process-log.md`. A change too big for the retro (it needs its own design) stays
-     there, marked "needs its own design", or goes to the plugin's repository as an issue if the source lives there.
+     there, marked "needs its own design", or goes to the plugin's repository as an issue (with the rules on what may leave the project, and only after a yes: "Process
+     changes when the plugin's source is elsewhere", below).
      GitHub issues in the project are its product backlog, not process.
 9. **Write the record** `docs/retros/<today>.md` (with the branch's suffix, if any) from [template.md](template.md):
    period, inputs, every suggestion with the decision and the commit or issue, the memory triage, the user's view, and
@@ -90,10 +91,10 @@ Never edit the installed copy: the next update replaces it, and a hook denies it
 
 **The user can push there** (the plugin is theirs, or it is their fork): a PR in that repository, made in a local copy and in a **session of its own**, because the review
 gate only covers the repository a session was started in.
-1. Ask for the folder of their local copy; without one, offer `gh repo clone <repo> <folder next to this project>`.
+1. The folder of their local copy: step 3 shows it when the plugin is loaded from one; otherwise ask. Without one, offer `gh repo clone <repo> <folder next to this project>`.
 2. Write what is to change to the record's section "For the plugin" (step 9): one item per change, with the reason in general words. Commit it.
 3. Give the user the command that starts it, with full paths: `cd <copy> && claude "Make the changes in the section 'For the plugin' of <the record>. Take over nothing about the project it
-   comes from."` That session follows the CLAUDE.md there: a branch, the change, tests, a new version, a review, the PR. The user merges it.
+   comes from: general words and invented examples only. Before you push, show me the commit messages and the PR's text in full, and wait for my yes."` That session follows the CLAUDE.md there: a branch, the change, tests, a new version, a review, the PR. The user merges it.
 4. It is a fork, and a change would help everyone: offer the issue below too, in the repository it was forked from.
 
 **The user can't push there:** offer an issue, one per change. Draft it: what got in the way, what would help, the plugin's version. Show title and text in full, and only

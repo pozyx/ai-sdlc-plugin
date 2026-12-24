@@ -193,6 +193,8 @@ Merge into it:
 - The plugin for the team: `"enabledPlugins": {"sdlc@<marketplace>": true}`, the marketplace from
   `claude plugin list --json`. If `claude plugin marketplace list` shows that marketplace's source on GitHub or another
   git host, add it under `extraKnownMarketplaces` too.
+  An entry there that names another source than the one the plugin was installed from (the user has changed to a fork): propose to replace it, and the address and
+  release in the `@claude` and maintenance workflows with it.
   Say what each teammate does, once per clone, since the committed settings alone install nothing:
   `claude plugin marketplace add <owner>/<repo>`, then `claude plugin install sdlc@<marketplace> --scope project`. A
   marketplace in a local folder is never committed, since its path is the user's own: each person adds it once with

@@ -460,12 +460,30 @@ def script_cases():
     for market, want in [({"name": "mine", "source": "github", "repo": "me/fork"}, "the repository me/fork (marketplace mine)"),
                          ({"name": "mine", "source": "git", "url": "https://github.com/me/fork.git"}, "the repository me/fork (marketplace mine)"),
                          ({"name": "mine", "source": "git", "url": "https://git.example.com/me/fork.git"}, "not on GitHub: https://git.example.com"),
-                         ({"name": "mine", "source": "directory", "path": "/x/y"}, "not on GitHub: /x/y"), ({"name": "other", "repo": "a/b"}, "not on GitHub\n")]:
+                         ({"name": "mine", "source": "directory", "path": "/x/y"}, "not on GitHub: /x/y"), ({"name": "mine", "source": "git", "url": "https://me:tok3n@git.example.com/a.git"}, "not on GitHub: https://git.example.com/a.git\n"),
+                         ({"name": "other", "repo": "a/b"}, "not known where it came from\n")]:
         write(fake, "claude", f"#!/bin/sh\necho '{json.dumps([market])}'\n")
         os.chmod(os.path.join(fake, "claude"), 0o755)
         out = subprocess.run([os.path.join(copy, "sdlc-retro-gather"), "2026-12-01"], cwd=away, capture_output=True, text=True,
                              env={**ENV, "PATH": f"{fake}:{FAKE_PATH['PATH']}"}).stdout
         yield want in out, f"      Retro an installed copy: {want.strip()}"
+    fork = {"parent": {"name": "up", "owner": {"login": "them"}}, "visibility": "PUBLIC"}
+    write(fake, "claude", "#!/bin/sh\necho '[{\"name\": \"mine\", \"repo\": \"me/fork\"}]'\n")
+    loaded = os.path.join(make_repo("retro-copy"), "plugins", "sdlc", "bin")  # loaded from a folder: its remote counts
+    shutil.copytree(BIN, loaded)
+    for where, remote in [(copy, None), (loaded, "git@github.com:me/fork.git"), (loaded, "https://github.com/me/fork")]:
+        if remote:
+            subprocess.run(["git", "remote", "remove", "origin"], cwd=loaded, capture_output=True)
+            git(loaded, "remote", "add", "origin", remote)
+        for right, about, want in [("ADMIN", {**fork}, "push there: yes; visibility: PUBLIC; a fork of them/up"),
+                                   ("READ", {"parent": None, "visibility": "PUBLIC"}, "push there: no; visibility: PUBLIC\n"),
+                                   (None, None, "not known whether you can push there")]:
+            answer = f"echo '{json.dumps({'viewerPermission': right, **about})}'" if about else "exit 1"
+            write(fake, "gh", f'#!/bin/sh\n[ "$1 $2 $3" = "repo view me/fork" ] || exit 1\n{answer}\n')
+            os.chmod(os.path.join(fake, "gh"), 0o755)
+            out = subprocess.run([os.path.join(where, "sdlc-retro-gather"), "2026-12-01"], cwd=away, capture_output=True, text=True,
+                                 env={**ENV, "PATH": f"{fake}:{os.environ['PATH']}"}).stdout
+            yield want in out and "the repository me/fork" in out, f"      Retro {remote or 'installed'}: {want.strip()}"
     mem = os.path.join(CONFIG, "projects", re.sub(r"[^A-Za-z0-9]", "-", repo), "memory")
     write(mem, "a-fact.md", "x")
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**ENV, **FAKE_PATH}).stdout

@@ -242,13 +242,14 @@ reads a whole folder by itself (`tar`, `cp -r`, a test run), and git commands th
 
 **Without changing the plugin:** the project's `CLAUDE.md` and `.claude/rules/` add to the plugin's instructions and win where they differ, for example "commit
 messages are in German" or "no `docs/user-guide.md` here". Commands, folders, guarded paths and approvals are set in the
-[profile](#the-project-profile-claudesdlcjson). What a rule can't change are the hooks; the profile can.
+[profile](#the-project-profile-claudesdlcjson). A rule can't change the hooks: what they
+guard and run is set in the profile, and nothing else about them.
 
 **Your own version:** for other stages, skills or hooks, fork the repository and install your fork instead:
 
 1. Fork [pozyx/ai-sdlc-plugin](https://github.com/pozyx/ai-sdlc-plugin) on GitHub.
 2. `/plugin marketplace remove ai-sdlc`, then `/plugin marketplace add <you>/ai-sdlc-plugin` and `/plugin install sdlc@ai-sdlc`. The commands stay the same.
-3. Run `/sdlc:setup` in your projects, so that their settings and workflows point to your fork.
+3. Run `/sdlc:setup use my fork` in your projects, so that their settings and workflows point to it.
 4. Get later changes with "Sync fork" on GitHub.
 
 Never edit the installed copy: the next update replaces it.

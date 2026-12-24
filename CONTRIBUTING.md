@@ -7,7 +7,7 @@ is public: leave out names, code, paths and links from your project.
 
 1. For anything bigger than a small fix, open an issue first, so that nobody works for nothing.
 2. Fork the repository and make a branch.
-3. Try your copy: `claude --plugin-dir plugins/sdlc` in a project of yours.
+3. Try your copy: `claude --plugin-dir <path to your clone>/plugins/sdlc` in a project of yours.
 4. Run the checks:
 
    ```bash

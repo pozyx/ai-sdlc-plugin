@@ -96,10 +96,21 @@ for m in json.load(sys.stdin):
   fi
   if [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
     echo "the repository $repo${market:+ (marketplace $market)}"
-    gh repo view "$repo" --json viewerPermission,visibility,parent --jq '"you can push there: \(if (.viewerPermission|IN("ADMIN","MAINTAIN","WRITE")) then "yes" else "no" end); visibility: \(.visibility)" + (if .parent then "; a fork of \(.parent.owner.login)/\(.parent.name)" else "" end)' 2>&1 \
-      || echo "(gh failed: not known whether you can push there)"
+    if about=$(gh repo view "$repo" --json viewerPermission,visibility,parent); then
+      printf '%s' "$about" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+up = r.get("parent")
+print("you can push there: %s; visibility: %s%s" % ("yes" if r["viewerPermission"] in ("ADMIN", "MAINTAIN", "WRITE") else "no", r["visibility"],
+      "; a fork of %s/%s" % (up["owner"]["login"], up["name"]) if up else ""))
+'
+    else
+      echo "(gh failed: not known whether you can push there)"
+    fi
+  elif [[ -n "$repo" ]]; then
+    echo "not on GitHub: $(printf '%s' "$repo" | sed -E 's#://[^/@]*@#://#')" # without a token in the address
   else
-    echo "not on GitHub${repo:+: $repo}"
+    echo "not known where it came from"
   fi
 fi
 
