@@ -41,7 +41,7 @@ jobs:
       - name: Say that Claude can't review this PR
         if: env.NO_SECRETS == 'true'
         run: |
-          echo "::warning::Not reviewed by Claude: GitHub gives no secrets to PRs from forks and by Dependabot. Review it yourself before the merge, e.g. with the sdlc:code-reviewer agent on a checkout of the PR."
+          echo "::warning::Not reviewed by Claude: GitHub gives no secrets to PRs from forks and by Dependabot. Review it yourself before the merge. Read it here before you check it out: on its branch, its code and tests can run on your computer."
 
       - name: Checkout repository
         if: env.NO_SECRETS != 'true'

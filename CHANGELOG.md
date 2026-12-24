@@ -7,6 +7,7 @@ What changes for people who use the plugin. The version is the one in `plugins/s
 
 - A new front page for the README: quick start, one piece of work from start to finish, settings for several stacks, costs, what the guards don't notice, troubleshooting.
   The plugin's own README is now the reference.
+- The review check's warning on a PR from a fork says to read the PR before checking it out, since its tests can run on your computer.
 
 ## 0.12.0
 

@@ -201,7 +201,7 @@ Every key, with an example that uses nearly all of them: [the reference](plugins
 **Alone,** which is the default, you approve the merge in the chat.
 
 **In a team,** set how many colleagues must approve a pull request, with `/sdlc:setup 1 required approval`. The approval is then the normal **Approve** button on GitHub. Claude asks
-the reviewers you named and stops. When they have approved, say "continue" and it merges. A new push after the approval needs a new one. The other stages are still approved in the
+the reviewers you named and stops. When they have approved, say "continue". Claude checks once more and asks you before it merges. A new push after the approval needs a new one. The other stages are still approved in the
 chat, by whoever does the work.
 
 GitHub never counts the author's own approval. So with 1 or more, someone else needs write access to the repository, or nothing can be merged.
@@ -211,7 +211,7 @@ GitHub never counts the author's own approval. So with 1 or more, someone else n
 These parts run on GitHub's machines. Setup proposes the review, and offers the other two. Each is a workflow file in your repository, and uses your Claude subscription.
 
 - **Review of every pull request.** Claude reviews each push and writes its findings as comments. Drafts are skipped. Pull requests from forks and by Dependabot can't be reviewed,
-  because GitHub gives them no secrets: the check passes there with a warning, and you review them yourself.
+  because GitHub gives them no secrets: the check passes there with a warning, and you review them yourself. [Read them before you check them out](#what-it-runs-and-what-it-cant-stop).
 - **`@claude` on an issue** (optional). Mention `@claude` on an issue, and Claude does the whole piece of work with nobody in the chat, then opens a pull request. That is the only
   approval, so use it for small, clear items. If something important is unclear, it asks on the issue and stops.
   Only people with write access can start it. The issue's text can come from strangers, though, and the run can write to your repository: **read the issue before you mention `@claude`.**
@@ -257,7 +257,8 @@ fresh agent. GitHub also counts the minutes its machines run; for public reposit
   turn. They guard, run your formatter and tests, and tell Claude where the work stands. [The full list](plugins/sdlc/README.md#hooks).
 - **Your project's own commands.** The formatter runs after every edit and the tests at the end of every turn that changed code, **without asking**. They come from
   `.claude/sdlc.json` in the repository. So open a stranger's repository with the same care as any project that brings its own scripts: read that file before you trust the folder.
-- **What it keeps:** a few small files per session in Claude Code's folder for plugin data.
+  The same goes for **a stranger's pull request:** read it on GitHub before you check it out. On its branch, its code, its tests and its profile are the ones that run.
+- **What it keeps:** a few small files per session in Claude Code's folder for plugin data, and in the repository's `.git` folder notes on what was reviewed and tested. None of it is committed.
 
 **What it contacts:** GitHub, through `gh` and `git`, with your sign-in. The plugin has no server and collects nothing. Claude Code itself talks to Anthropic, as always. If you add the
 browser tool, `npx` downloads it from npm.
