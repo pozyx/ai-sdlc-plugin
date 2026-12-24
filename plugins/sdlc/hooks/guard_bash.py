@@ -16,7 +16,9 @@ Known holes for sealed paths:
   - a program that reads a whole folder by itself (`tar`, `cp -r`, a test run);
   - git commands that print old content (`git log -p`, `git show`, `git diff`);
   - an absolute wildcard as the search folder (`grep -r x /*`, `/ho*`): it is judged from the session's folder;
+  - a search folder with `[[:lower:]]*`, or a quoted one with real brackets (`'app/[id]'`): not seen as reaching what is in it;
   - a depth limit together with a wildcard folder (`find d* -maxdepth 1`): the depth counts from the folder before it.
+Known hole for lost work: `git checkout <file>` without `--` looks like a branch name.
 Needless question: `find` with an -exec that only tests, before a -prune (`-path x -exec test -d {} \\; -prune`).
 It answers with JSON on stdout, like protect_paths. A profile it can't read makes every command ask.
 """
@@ -197,6 +199,17 @@ def check_segment(tokens: list[str]):
         return ASK, "git clean -f deletes untracked files (uncommitted notes, new files)."
     if cmd == "git" and sub in ("checkout", "restore") and "." in args[1:]:
         return ASK, "This discards all unstaged changes in the working tree."
+    if cmd == "git" and sub == "checkout" and "--" in args and args[args.index("--") + 1:]:
+        return ASK, "git checkout -- <file> throws away the uncommitted changes in it."
+    if cmd == "git" and sub == "restore" and ({"W", "worktree"} & (short | long_) or not {"S", "staged"} & (short | long_)):
+        return ASK, "git restore throws away the uncommitted changes in the files it names."  # --staged alone only unstages
+    if cmd == "git" and sub == "stash" and args[1:2] in (["clear"], ["drop"]):
+        return ASK, f"git stash {args[1]} deletes stashed work."
+    if cmd == "git" and sub == "branch" and ("D" in short or (
+            ("d" in short or "delete" in long_) and ("f" in short or "force" in long_))):
+        return ASK, "git branch -D deletes a branch also when its commits are nowhere else."
+    if cmd == "git" and sub == "push" and ("d" in short or "delete" in long_ or any(re.match(r":.", a) for a in args[1:])):
+        return ASK, "This deletes a branch or tag on the remote."
     return None
 
 

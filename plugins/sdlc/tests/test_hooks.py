@@ -160,6 +160,16 @@ BASH = [
     ("git push \\\n  --force", "deny"), ("rm \\\n  -rf x", "deny"), ("echo a#b; rm -rf x", "deny"),
     ("ls # then rm -rf x", None), ("ls # don't; rm -rf x", None), ("git commit -m 'one\nrm -rf two\nthree'", None),
     ("git commit -m \"one\nrm -rf two\"", None), ("echo don't\nrm -rf x", "deny"),
+    # Uncommitted or unmerged work that would be gone: asks, doesn't deny.
+    ("git stash clear", "ask"), ("git stash drop", "ask"), ("git stash drop stash@{1}", "ask"), ("git -C sub stash clear", "ask"),
+    ("git stash", None), ("git stash pop", None), ("git stash list", None), ("git stash push -m clear", None),
+    ("git branch -D x", "ask"), ("git branch -d --force x", "ask"), ("git branch --delete --force x", "ask"), ("git branch -df x", "ask"),
+    ("cd sub && git branch -D x y", "ask"), ("git branch -d x", None), ("git branch --list 'D*'", None), ("git branch -a", None),
+    ("git checkout -- src/a.cs", "ask"), ("git checkout HEAD -- src/a.cs", "ask"), ("git checkout -b x", None), ("git checkout x --", None),
+    ("git restore src/a.cs", "ask"), ("git restore --source=HEAD~1 src/a.cs", "ask"), ("git restore --staged --worktree src/a.cs", "ask"),
+    ("git restore -SW src/a.cs", "ask"), ("git restore --staged src/a.cs", None), ("git restore -S src/a.cs", None),
+    ("git push origin --delete x", "ask"), ("git push -d origin x", "ask"), ("git push origin :x", "ask"),
+    ("git push origin HEAD:x", None), ("git push --dry-run origin x", None), ("git push --force origin :x", "deny"),
     # A redirection after the target doesn't hide it.
     ("cp /tmp/x .github/workflows/ci.yml 2>/dev/null", "ask"), ("cp .github/workflows/ci.yml /tmp/x 2>/dev/null", None),
     # Reading an installed copy, or a plugin's data folder, isn't a write into it.
