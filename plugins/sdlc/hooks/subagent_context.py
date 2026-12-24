@@ -5,7 +5,7 @@ they do get what this hook returns as additionalContext.
 Every subagent: the project profile's sealed paths, as an instruction (the guard hooks enforce them anyway).
 The plugin's own agents (<plugin>:code-reviewer, :test-writer, :codebase-explorer): also the project facts they work
 from: the default branch, the build and test commands, and the code, test, generated and review-free paths.
-Best effort: a problem leaves the context out, never blocks.
+In a project that isn't set up (no profile): nothing. Best effort: a problem leaves the context out, never blocks.
 """
 from __future__ import annotations
 
@@ -41,7 +41,9 @@ def context(event: dict) -> str:
     agent = event.get("agent_type") or ""
     own = any(agent == cfg.agent(name) for name in OWN_AGENTS)
     try:
-        profile = cfg.load(root)
+        profile = cfg.find(root)
+        if profile is None:  # not set up
+            return ""
         sealed = cfg.sealed_paths(profile)
         lines = facts(profile, root) if own else []
     except cfg.ProfileError as exc:

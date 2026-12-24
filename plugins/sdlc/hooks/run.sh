@@ -16,7 +16,13 @@ set_up() {
 }
 
 if command -v python3 >/dev/null 2>&1; then
-  python3 "$here/$script"
+  # In the background, so that this shell can pass on a signal; a foreground one would leave the hook running.
+  # Through descriptor 3: a shell may give a background command an empty input.
+  exec 3<&0
+  python3 "$here/$script" <&3 3<&- &
+  child=$!
+  trap 'kill "$child" 2>/dev/null; exit 1' TERM INT HUP
+  wait "$child"
   code=$?
   [ "$code" -eq 0 ] && exit 0
   set_up || exit 0

@@ -307,9 +307,10 @@ def folders(parsed: list[list[str]], cwd: str | None, known: dict[str, str]) -> 
     return found
 
 
-def writes_to(command: str, targets: list[str], cwd: str | None = None) -> str | None:
+def writes_to(command: str, targets: list[str], cwd: str | None = None, root: str = "") -> str | None:
     """"yes" when the command writes to a path containing one of the names, "maybe" when it names one and writes to a
-    place that can't be told (an unknown variable), else None: reading them is fine."""
+    place that can't be told (an unknown variable), else None: reading them is fine.
+    With root, the names are paths in that checkout: only the same path there counts, not the name anywhere."""
     def named(text: str) -> bool:
         return any(names(text, n) for n in targets)
 
@@ -325,6 +326,12 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None) -> str |
                 found.add("yes")
             elif named_somewhere:
                 found.add("maybe")
+        elif root:
+            path = os.path.expanduser(target)
+            for d in dirs or [root]:
+                rel = os.path.relpath(os.path.join(os.path.expanduser(d), path), root).replace(os.sep, "/")
+                if cfg.matches(rel, targets):
+                    found.add("yes")
         elif named(target) or (not target.startswith(("/", "~"))
                                and any(named(posixpath.normpath(f"{d}/{target}")) for d in dirs)):
             found.add("yes")
@@ -355,8 +362,9 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None) -> str |
 
 
 GREPS = {"grep", "egrep", "fgrep", "zgrep"}
-SEARCHERS = {"rg", "ag", "ack", "fd", "fdfind"}  # recursive on their own; the first argument is the pattern
-TAKES_VALUE = set("ABCDdefgjmtTE")  # options of the search commands that take the next word
+# Commands that search a folder on their own, or with -r; the first argument is the pattern. Value = options that take one.
+SEARCHERS = {"rg": "ABCEMdefgjmrtT", "ag": "ABCGmpW", "ack": "ABCm", "fd": "cdEejoStxX", "fdfind": "cdEejoStxX",
+             "git grep": "ABCefmO", **{name: "ABCDdefm" for name in GREPS}}
 LONG_VALUE = {"--type", "--glob", "--regexp", "--file", "--max-count", "--context", "--extension", "--exclude"}
 
 
@@ -376,16 +384,22 @@ def searched(tokens: list[str]) -> tuple[list[str], int | None] | None:
         return rest or ["."], int(depth[0]) if depth and depth[0].isdigit() else None
     if cmd == "ls":
         return ([a for a in args if not a.startswith("-")] or ["."], None) if "R" in short or "recursive" in long_ else None
-    if not (cmd in SEARCHERS or cmd == "git grep"
-            or (cmd in GREPS and ({"r", "R"} & short or {"recursive", "dereference-recursive"} & long_))):
+    if cmd not in SEARCHERS or (
+            cmd in GREPS and not ({"r", "R"} & short or {"recursive", "dereference-recursive"} & long_)):
         return None
     rest, skip, pattern_given = [], False, False
     for a in args:
         if skip:
             skip = False
+        elif a.startswith("--"):
+            pattern_given |= a.split("=")[0] in ("--regexp", "--file", "--files")
+            skip = a in LONG_VALUE
         elif a.startswith("-") and len(a) > 1:
-            pattern_given |= a in ("-e", "-f", "--files") or a.startswith(("--regexp", "--file"))
-            skip = a in LONG_VALUE or (not a.startswith("--") and a[-1] in TAKES_VALUE)
+            for at, letter in enumerate(a[1:], 2):  # -rne x: r and n are switches, e takes the rest or the next word
+                if letter in SEARCHERS[cmd]:
+                    pattern_given |= letter in "ef" and cmd not in ("fd", "fdfind", "ag", "ack")
+                    skip = at == len(a)
+                    break
         else:
             rest.append(a)
     return (rest if pattern_given else rest[1:]) or ["."], None
@@ -460,7 +474,8 @@ def check(command: str, sealed: list[str] | None = None, protected: list[str] | 
     if into_copy:
         return ASK, ("This names an installed copy of a plugin and writes to a place the guard can't tell (a variable). "
                      "Reading the copy is fine; a write into it is lost at the next update.")
-    if writes_to(command, ALWAYS_PROTECTED + own_bin_names() + (protected or []), cwd):
+    if writes_to(command, ALWAYS_PROTECTED + own_bin_names(), cwd) or (
+            protected and writes_to(command, protected, cwd or root, root)):
         return ASK, ("Shell write to a protected path: workflow files run with repo secrets on GitHub, the project "
                      f"profile ({cfg.PROFILE}) sets these guards, the plugin's bin/ scripts run without a permission "
                      "prompt, and the profile's protectedPaths are the project's own.")

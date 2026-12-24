@@ -74,14 +74,23 @@ def run_tests(command: str, root: str) -> tuple[int | None, str]:
     # A session of its own, so that a time-out also stops what the command started.
     process = subprocess.Popen(command, shell=True, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, start_new_session=True)
-    try:
-        output, _ = process.communicate(timeout=LIMIT)
-        code = process.returncode
-    except subprocess.TimeoutExpired:
+    def kill() -> None:
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except OSError:
             pass
+
+    def stopped(*_) -> None:  # this hook is stopped (the user interrupts, the session ends): the tests go too
+        kill()
+        sys.exit(1)
+
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, stopped)
+    try:
+        output, _ = process.communicate(timeout=LIMIT)
+        code = process.returncode
+    except subprocess.TimeoutExpired:
+        kill()
         output, code = b"", None
         process.wait()
     return code, output.decode("utf-8", "replace")

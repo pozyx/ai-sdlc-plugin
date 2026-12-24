@@ -181,7 +181,9 @@ BASH_SEARCH = [
     ("find .", "deny"), ("find data -name '*.md'", "deny"), ("find", "deny"), ("ls -R", "deny"), ("tree", "deny"),
     ("cd data && grep -r x .", "deny"), ("cd data && ls -R", "deny"), ("cat data/*", "deny"), ("cat data/*/a.md", "deny"),
     ("head data/[p]rivate/a.md", "deny"), ("D=data; grep -r x $D", "deny"), ("grep -r x d*", "deny"), ("fd x", "deny"),
-    ("grep -r x src", None), ("grep -rn data src", None), ("rg data src", None), ("rg -A 3 x src", None), ("grep x src/a.cs", None),
+    ("grep -rE 'pat' src", None), ("grep -r -E x src", None), ("grep -rne pat src", None), ("fd -e md . src", None), ("rg -tpy x src", None),
+    ("grep -rne pat", "deny"), ("grep -rE pat data", "deny"), ("rg --files-with-matches x", "deny"), ("rg --files src", None),
+    ("fd -e md", "deny"), ("grep -r x src", None), ("grep -rn data src", None), ("rg data src", None), ("rg -A 3 x src", None), ("grep x src/a.cs", None),
     ("find src -name '*.cs'", None), ("find . -maxdepth 1", None), ("find . -maxdepth 2", "deny"), ("ls", None), ("ls data", None),
     ("cd src && grep -r x .", None), ("tree -L 1", None), ("cat src/*", None), ("echo '*' \"data/*\"", None),
     ("grep -r 'x.*' src", None), ("echo x | grep x", None), ("find data/open", None), ("cat data/*.md", None),
@@ -784,7 +786,7 @@ def context_cases():
     got = sub("Explore")
     yield SEALED in got and "Default branch" not in got, "      Sub   other agent: sealed paths only"
     yield sub("Explore", BARE) == "", "      Sub   other agent, no profile: nothing"
-    yield "Test: not set" in sub("sdlc:test-writer", BARE), "      Sub   own agent, no profile: says what's missing"
+    yield sub("sdlc:test-writer", BARE) == "", "      Sub   own agent, no profile: nothing"
     yield "can't be used" in sub(REVIEWER, BROKEN), "      Sub   bad profile: says so"
 
 
@@ -1417,7 +1419,39 @@ def runner_cases():
     event = json.dumps({"cwd": REPO, "tool_name": "Bash", "tool_input": {"command": "rm -rf x"}})
     r = subprocess.run(["sh", os.path.join(HOOKS, "run.sh"), "guard_bash.py"], input=event, text=True, capture_output=True,
                        env={**ENV, "CLAUDE_PROJECT_DIR": REPO})
-    yield r.returncode == 0 and decision(r.stdout) == "deny", "deny  Run   the hook's input and answer pass through"
+    yield r.returncode == 0 and decision(r.stdout) == "deny" and "Recursive force delete" in r.stdout, "deny  Run   the hook's input and answer pass through"
+
+
+def protected_name_cases():
+    """protectedPaths are paths in the checkout: the same name above it, or deeper in it, isn't one."""
+    root = make_repo("src/proj", {"protectedPaths": ["src", "db/schema"]})
+    os.makedirs(os.path.join(root, "lib"))
+    for cwd, cmd, want in [
+        (root, "echo x > notes.md", None), (root, "rm a.tmp", None), (root, f"rm {root}/a.tmp", None), (root, "rm lib/src/a", None),
+        (root, "rm src/a", "ask"), (root, f"rm {root}/src/a", "ask"), (root, "cd src && rm a", "ask"), (root, "rm /tmp/src/a", None),
+        (f"{root}/lib", "rm ../src/a", "ask"), (f"{root}/lib", "rm src/a", None), (root, "cp a db/schema/b", "ask"),
+        (root, "F=src/a; rm $F", "ask"), (root, "cp src/a \"$UNKNOWN_PLACE\"", "ask"),
+    ]:
+        got = decision(run("guard_bash.py", {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
+        yield got == want, f"{str(got):5} Prot  {cmd.replace(BASE, '')} (cwd {cwd.replace(BASE, '')})"
+
+
+def interrupted_stop_cases():
+    """When Claude Code stops the hook, the tests it started stop too."""
+    marker = os.path.join(BASE, "still-running")
+    root = make_repo("stop-killed", {"commands": {"test": f"echo x > {marker}.on; sleep 3; echo x > {marker}"}})
+    write(root, "a.py", "a")
+    hook = subprocess.Popen(["sh", os.path.join(HOOKS, "run.sh"), "stop_tests.py"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, env={**ENV, "CLAUDE_PROJECT_DIR": root})
+    hook.stdin.write(json.dumps({"cwd": root}).encode())
+    hook.stdin.close()
+    until = time.time() + 20
+    while not os.path.exists(f"{marker}.on") and time.time() < until:
+        time.sleep(0.1)
+    hook.terminate()
+    hook.wait(timeout=10)
+    time.sleep(4)
+    yield os.path.exists(f"{marker}.on") and not os.path.exists(marker), "      Stop  hook stopped from outside: its tests stop too"
 
 
 def root_plugin_cases():
@@ -1491,7 +1525,7 @@ GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
     [started_phase_cases, reopened_verify_cases], [intent_start_cases, same_label_cases], [team_phase_cases], [runner_cases],
-    [root_plugin_cases], [package_cases],
+    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [package_cases],
 ]
 failures = 0
 with ThreadPoolExecutor(WORKERS) as groups:  # each group has its own repos; printed in order
