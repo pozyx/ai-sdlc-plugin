@@ -7,6 +7,7 @@ What changes for people who use the plugin. The version is the one in `plugins/s
 
 - `/sdlc:retro` knows where the plugin came from: with write access it prepares a PR there, otherwise it drafts an issue and sends it only after your yes.
 - A project's own `CLAUDE.md` and rules win over the plugin's text where they differ.
+- The session title and the status line show "[small]" when an intent turned into a small change.
 - README: how to adapt the plugin or keep your own version. Notes for contributors, issue templates, this changelog, an icon.
 
 ## 0.11.0

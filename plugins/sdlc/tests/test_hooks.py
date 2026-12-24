@@ -1153,6 +1153,38 @@ def intent_start_cases():
     yield bash("i4") == "[intent] #41 next", "      Intent ...then its full title"
 
 
+def small_change_cases():
+    """An intent that turned into a small change: no folder ever comes, so the branch's first commit is the sign."""
+    import phase
+    root = make_repo("phase-small", {})
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "profile")
+    git(root, "update-ref", "refs/remotes/origin/main", "main")
+
+    def step(state, **more):
+        return phase.advance(root, state, **more)
+
+    state = step({}, intent="37")
+    git(root, "switch", "-q", "-c", "37-typo")
+    state = step(state)
+    yield state["label"] == "[intent] #37", "      Small the new branch, no commit yet: still the intent"
+    git(root, "commit", "-q", "--allow-empty", "-m", "Fix the typo")
+    yield step({}) == {} and step({"label": "[intent] #38", "branch": "", "over": ""})["label"] == "[intent] #38", \
+        "      Small only for the issue whose intent this session showed"
+    state = step(state)
+    yield state["label"] == "[small] #37 typo", "      Small its first commit, without a folder"
+    yield step(state) == state, "      Small ...and it stays"
+    git(root, "switch", "-q", "main")
+    yield step(state) == state, "      Small back on the default branch, not merged: the same"
+    git(root, "merge", "-q", "--no-ff", "-m", "Merge", "37-typo")
+    git(root, "update-ref", "refs/remotes/origin/main", "main")
+    yield step(state)["label"] == "[done] #37 typo", "      Small merged and pulled: done"
+    git(root, "switch", "-q", "-c", "37-typo-2", "main")
+    git(root, "commit", "-q", "--allow-empty", "-m", "It grew")
+    write(root, "docs/work/37-typo/intent.md", "# X\n\nStatus: draft\n")
+    yield step({**state, "branch": "37-typo-2"})["label"] == "[intent] #37 typo", "      Small it grew: the folder wins"
+
+
 def same_label_cases():
     """The title and the status line of one session show the same stage after every step."""
     root = make_repo("phase-same", {})
@@ -1786,7 +1818,7 @@ def package_cases():
 GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
-    [started_phase_cases, reopened_verify_cases], [intent_start_cases, same_label_cases], [team_phase_cases], [runner_cases],
+    [started_phase_cases, reopened_verify_cases], [intent_start_cases, small_change_cases, same_label_cases], [team_phase_cases], [runner_cases],
     [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases], [several_projects_cases],
 ]
 failures = 0

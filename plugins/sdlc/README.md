@@ -100,7 +100,7 @@ terminal next refreshes it.
 - **What it says:** worked out from the work-item files' `Status` lines. `[intent]`, `[spec]`, `[plan]`,
   `[verify]`, `[review]`: that stage is in progress. `[intent ✓]`, `[spec ✓]`, `[verify ✓]`: that stage is approved and
   the next one hasn't started. `[build]`: the plan is approved and there's no
-  `verify.md` yet. `[approval]` (team mode): the PR waits for a teammate's approval on GitHub. `[done]`: approved for
+  `verify.md` yet. `[dropped]`: the item was dropped. `[small]`: the intent became a small change, shown from its branch's first commit on. `[approval]` (team mode): the PR waits for a teammate's approval on GitHub. `[done]`: approved for
   merge (solo), or merged into the default branch as the last fetch saw it (team; `/sdlc:review-work` merges with
   `--merge`, while a squash or rebase merge done by hand on GitHub leaves the item at `[approval]`).
 - **A started stage shows at once:** when the skill of the stage due next starts, typed by you or by Claude, the title

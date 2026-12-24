@@ -81,16 +81,33 @@ def _read(path: str) -> str | None:
         return None
 
 
-def merged(root: str, branch_name: str = "") -> bool:
-    """Whether the branch's last commit is in origin/<default> (local refs only, as the last fetch left them)."""
+def _in_default(root: str, branch_name: str) -> bool | None:
+    """Whether the branch's last commit is in origin/<default>; None when git can't tell, e.g. without an origin."""
     ref = f"refs/heads/{branch_name}" if branch_name else "HEAD"
     upstream = f"refs/remotes/origin/{sdlc_config.default_branch(root)}"
     try:
         r = subprocess.run(["git", "merge-base", "--is-ancestor", ref, upstream], cwd=root, capture_output=True,
                            timeout=5)
     except (OSError, subprocess.TimeoutExpired):
-        return False
-    return r.returncode == 0
+        return None
+    return {0: True, 1: False}.get(r.returncode)
+
+
+def merged(root: str, branch_name: str = "") -> bool:
+    """Whether the branch's last commit is in origin/<default> (local refs only, as the last fetch left them)."""
+    return bool(_in_default(root, branch_name))
+
+
+def small_change(root: str, branch_name: str, shown: str) -> str:
+    """'[small] #37 slug' when the intent this session showed turned into a small change, else ''.
+
+    The sign: the issue's branch has a commit of its own and still no folder (an intent is committed with its folder).
+    Only after "[intent] #37", so a branch that merely starts with a number isn't taken for one."""
+    num = re.fullmatch(r"\[intent\] #(\d+)", shown)
+    own = re.match(r"(?:issue-)?(\d+)-(.+)", branch_name.split("/")[-1])
+    if not num or not own or own.group(1) != num.group(1) or _in_default(root, branch_name) is not False:
+        return ""
+    return f"[small] #{own.group(1)} {own.group(2)}"
 
 
 def phase_of(folder: str, root: str | None = None, branch_name: str = "") -> str:
@@ -233,6 +250,7 @@ def advance(root: str, state: dict, intent: str = "") -> dict:
     - Nothing to show here, e.g. back on the default branch: the last label stays; the last item is looked at once
       more, so a team item gets its "[done]" when the merge is pulled.
       One dropped just before the branch was left shows that too.
+    - A small change has no folder: "[small]" from its first commit on (small_change()), "[done]" once its merge is pulled.
     """
     name = branch(root)
     own = label(root, name)
@@ -242,6 +260,11 @@ def advance(root: str, state: dict, intent: str = "") -> dict:
         return state
     if own:
         return {**state, "label": own, "branch": name, "over": ""}
+    small = small_change(root, name, state.get("label", ""))
+    if small:
+        return {**state, "label": small, "branch": name, "over": ""}
     last = state.get("branch")
+    if last and state.get("label", "").startswith("[small]") and merged(root, last):
+        return {**state, "label": "[done]" + state["label"][len("[small]"):]}
     after = label(root, last) if last else ""
     return {**state, "label": after} if after.startswith(("[done]", "[dropped]")) else state
