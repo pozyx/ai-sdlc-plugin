@@ -1525,6 +1525,7 @@ def spelling_cases():
               "F=@; echo x > $F", "for f in @; do rm $f; done", "if true; then rm @; fi", "bash -c 'rm @'", "find @ -delete",
               "find . -path '@/*' -delete", "find . -type f -path '@' -exec rm {} +", "find . -path @ -exec mv {} /tmp ';'",
               "find . \\( -path '@/*' -o -name x \\) -delete", "find . -name .git -prune -o -path '@/*' -delete",
+              "find . -path @ -exec rm -r {} \\; -prune", "find . \\( -path @ -o -name x \\) -exec mv {} /tmp \\; -prune",
               "find . -path '@/*' -delete -o -name x -prune", "find . ! \\( ! -path '@/*' \\) -delete",
               "find . -path '@/*' -exec bash -c 'rm {}' ';'",
               "find @ -exec rm {} +", "git rm @", "git checkout -- @", "(cd lib && ls); rm @", "cat <<X > @\nhi\nX"]

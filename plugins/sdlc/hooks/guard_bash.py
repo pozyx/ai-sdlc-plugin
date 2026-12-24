@@ -264,6 +264,8 @@ def left_out(args: list[str], at: int) -> bool:
             level, skipping = 0, False
         elif level == 0 and a in ("-o", "-or", ","):
             skipping = True
+        elif not skipping and a in FIND_RUNS | {"-delete"}:  # acted on first; a -prune after it only stops the descent
+            break
         elif level == 0 and a == "-prune" and not skipping:
             return True
     return negated
