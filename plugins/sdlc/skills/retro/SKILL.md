@@ -99,6 +99,6 @@ gate only covers the repository a session was started in.
 
 **The user can't push there:** offer an issue, one per change. Draft it: what got in the way, what would help, the plugin's version. Show title and text in full, and only
 after a clear yes: `gh issue create --repo <repo> --title "…" --body-file <file>`. A no is fine: the change stays in the project only. To change the plugin itself for
-their own needs, they can fork it ("Make it your own" in the plugin's README).
+their own needs, they can fork it ("Make it your own": https://github.com/pozyx/ai-sdlc-plugin#make-it-your-own).
 
 **Not on GitHub, or not known:** keep the text in the record's section "For the plugin", and tell the user.

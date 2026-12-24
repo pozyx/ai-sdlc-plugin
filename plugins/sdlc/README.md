@@ -1,12 +1,7 @@
-# sdlc: an AI-assisted SDLC for Claude Code
+# sdlc: the reference
 
-A Claude Code plugin that runs software work as a chain of small, approved stages. Each work item goes from a GitHub
-issue through **intent → spec → plan → tests first → build → verify → review and merge**, with the user approving
-every stage in chat, guard hooks that keep Claude from doing damage by accident, a review gate that holds
-`gh pr create` until a code review covers the branch, and a **retro** that improves the process from the evidence the
-work leaves behind.
-
-It is used and tried out in [ai-sdlc-playground](https://github.com/pozyx/ai-sdlc-playground), a small web app.
+The details of the plugin: every part, setting and hook. **New here? Start with the [front page](https://github.com/pozyx/ai-sdlc-plugin#readme):** what it is for, installing, a first piece of work,
+small and urgent changes, costs, updating, removing, making it your own, troubleshooting.
 
 ## What's in it
 
@@ -25,7 +20,7 @@ It is used and tried out in [ai-sdlc-playground](https://github.com/pozyx/ai-sdl
 | hooks | See [Hooks](#hooks) |
 | `bin/` | `sdlc-pr-status <pr>` (waits for a PR's checks, then shows results, failed logs and comments), `sdlc-retro-gather [date]` (the facts a retro starts from), `sdlc-statusline [--then '<cmd>']` (the work item's phase for the status line, on a line above the user's own; settings point at the stub `${CLAUDE_PLUGIN_DATA}/sdlc-statusline` that the SessionStart hook keeps up to date, because a status line doesn't get `bin/` on its PATH) |
 | `instructions.md` | Always on, through the SessionStart hook: the chain, what counts as approval, the build, subagent routing, one question per message, process ideas |
-| `other-ways.md` | Read when needed: [small and urgent changes, undoing, pausing, dropping, splitting](#not-everything-takes-the-full-way) |
+| `other-ways.md` | Read when needed: [small and urgent changes, undoing, pausing, dropping, splitting](https://github.com/pozyx/ai-sdlc-plugin#not-everything-takes-the-full-way) |
 | `unattended.md` | Added to `instructions.md` in an [unattended run](#unattended-runs): what replaces the approvals in chat |
 | `rules/` | Path-scoped rules, added the first time a conversation touches a matching file: `work-items.md` (branches, gates, what a late change reopens), `github.md` |
 | `templates/` | For `/sdlc:setup`: the Claude review workflow, the `@claude` workflow, the maintenance workflow, a ruleset, a CI workflow, and skeletons of the process docs |
@@ -33,19 +28,6 @@ It is used and tried out in [ai-sdlc-playground](https://github.com/pozyx/ai-sdl
 Gates are approved in chat: only a clear "approve" in your own message counts, and Claude writes
 `Status: approved by <you> on <date> (in chat)` into the file. Each gate offers **Approve and start <next stage>** and
 **Approve**; with plain "Approve", "continue" starts the next stage later. Questions come one per message.
-
-## Not everything takes the full way
-
-Say it in your own words ("this is urgent", "undo #12", "drop #12"); Claude suggests the short way by itself when a change is small.
-
-| Case | What happens |
-|---|---|
-| **Small change** (one sentence says what is wrong and what will be right; no design choice, dependency, or change to stored data, security or permissions) | Issue, a failing test if behaviour changes, fix, code review, PR, **one approval** at the merge; no files in `docs/work/`. You can always choose the full way |
-| **Urgent fix** (only you call it that) | Undoing the change that caused it, or the short way. PR, review, checks and your approval are never skipped; a hard-to-write test, the docs and the full issue text may follow in a second PR, and an issue keeps track of them |
-| **Undo a merged change** | A PR that reverts it, and the product docs with it; stored data is put back by a new migration, as far as it can be. The issue is reopened: try again, or drop it |
-| **Pause** | Everything committed and pushed, the issue says where it stands; "continue #12" checks first whether the approved files still fit |
-| **Drop** | You give the reason; it goes into `intent.md` and the issue, which is closed. The branch stays, and you can take the item up again |
-| **Too big for one PR** | At the intent or the plan, Claude suggests a split into issues, in order |
 
 ## Unattended runs
 
@@ -115,52 +97,6 @@ terminal next refreshes it.
 - **When it changes:** at your next message, when a stage's skill starts, or right after Claude edits a work-item file
   or runs a shell command (`phase_title.py`). So it can trail the work by a step. What was only started, or left, is
   kept per session: another session in the same folder shows what the files and the started stages say.
-
-## Requirements
-
-- Claude Code 2.1.295 or newer, `python3` 3.9 or newer (the hooks), `git`.
-- A GitHub repository and the GitHub CLI (`gh`), signed in: a work item starts from an issue and ends in a PR. Without GitHub only the guards and
-  the tests at the end of a turn are of use.
-- A team (`github.requiredApprovals` 1 or more) needs someone other than the PR's author with write access to the
-  repo: GitHub never counts the author's own approval.
-- Optional: the [Claude GitHub app](https://github.com/apps/claude) with a review workflow (from `/sdlc:setup`), and
-  for a web app a browser tool for the smoke test (setup offers Chrome's; needs Chrome and Node.js).
-
-## Install
-
-From GitHub, in Claude Code:
-
-```
-/plugin marketplace add pozyx/ai-sdlc-plugin
-/plugin install sdlc@ai-sdlc
-```
-
-or in one step: `/plugin install sdlc --marketplace pozyx/ai-sdlc-plugin`. For a team, commit the marketplace and the plugin
-in the project's `.claude/settings.json` (`/sdlc:setup` does it). That turns the plugin on for everyone who has it, but installs nothing: each person
-runs the two commands above once per clone.
-
-```json
-{
-  "extraKnownMarketplaces": {"ai-sdlc": {"source": {"source": "github", "repo": "pozyx/ai-sdlc-plugin"}}},
-  "enabledPlugins": {"sdlc@ai-sdlc": true}
-}
-```
-
-Then run `/sdlc:setup` once in the project.
-
-## Update
-
-`/plugin update sdlc@ai-sdlc`, then a new session. Afterwards `/sdlc:setup check` shows what a newer version expects in the project, and `/sdlc:setup`
-proposes it. The [releases](https://github.com/pozyx/ai-sdlc-plugin/releases) say what changed.
-
-The `@claude` and maintenance workflows don't follow by themselves: they run with tokens of your repo, so they stay at the release that setup wrote
-into them (`git clone … --branch v…`) until `/sdlc:setup` raises it in a PR.
-
-## Remove
-
-`/sdlc:setup remove` first, while the plugin is still there: it lists what setup put into the project (ruleset, workflows, settings, status line,
-profile), proposes what goes and what stays, and opens a PR. Your work items and docs stay. Then `/plugin uninstall sdlc@ai-sdlc`. Uninstalling alone leaves
-all of it behind, including a required check that nothing reports any more.
 
 ## The project profile `.claude/sdlc.json`
 
@@ -239,30 +175,6 @@ They catch forgetting, not malice: `eval`, a script or `gh api` gets past them. 
 reads a whole folder by itself (`tar`, `cp -r`, a test run), and git commands that print old content (`git log -p`, `git show`,
 `git diff`). Keep what must never leak out of the repo. Each hook's docstring lists its known holes.
 
-## Make it your own
-
-**Without changing the plugin:** the project's `CLAUDE.md` and `.claude/rules/` add to the plugin's instructions and win where they differ, for example "commit
-messages are in German" or "no `docs/user-guide.md` here". Commands, folders, guarded paths and approvals are set in the
-[profile](#the-project-profile-claudesdlcjson). Two things a project's text
-can't change: every merge needs its approval, and the rule on sealed paths can't be loosened. Everything else can, the approvals of the other stages included. A rule can't change the hooks: what they
-guard and run is set in the profile, and nothing else about them.
-
-**Your own version:** for other stages, skills or hooks, fork the repository and install your fork instead:
-
-1. Fork [pozyx/ai-sdlc-plugin](https://github.com/pozyx/ai-sdlc-plugin) on GitHub.
-2. In a terminal, in your project: `claude plugin marketplace add <you>/ai-sdlc-plugin`, then `claude plugin update sdlc@ai-sdlc --scope <scope>` (`claude plugin list`
-   shows the scope). It takes the place of the original, and the commands stay the same. Don't remove the old marketplace first: that also takes the plugin out of the
-   project's settings.
-3. Run `/sdlc:setup use my fork` in your projects, so that their settings and workflows point to it.
-4. Raise `version` in `plugins/sdlc/.claude-plugin/plugin.json` with every change of yours, or it doesn't arrive. For the `@claude` and maintenance workflows it also
-   needs a release tag: switch GitHub Actions on in your fork (it is off in a new one), then the merge creates the tag, and `/sdlc:setup` raises the workflows to it. Get later changes of the original with "Sync fork" on GitHub.
-
-Never edit the installed copy: the next update replaces it.
-
-**Improve it from use:** `/sdlc:retro` sorts what you accept into changes for this project only and changes that are useful everywhere. The second kind goes back
-to where your plugin comes from: with write access (your own repository or fork) it prepares a PR there; otherwise it drafts an issue, which is sent only after you have
-seen its text and said yes. Nothing about your project is to go into either; read the text with that in mind.
-
 ## Known limits
 
 - One profile per repo, so one build and one test command, also when the repo holds several projects. What works: a command that runs all their
@@ -298,6 +210,7 @@ small project first (`project.sh`): without a profile the plugin keeps its skill
 cd plugins/sdlc && claude plugin eval . --ablation none --no-publish --scaffold -j 5   # add --case <name> for one case
 ```
 
-With `--plugin-dir` the plugin loads in place: an edit is live after `/reload-plugins` or in a new session. A session that was already open keeps the skills and hooks it loaded at its start, so test an edited skill in a new session, not the one that edited it. The `CLAUDE.md` files in
+With `--plugin-dir` the plugin loads in place: an edit is live after `/reload-plugins` or in a new session. A session that was already open keeps the skills and hooks it loaded at its start, so test an edited skill in a new session, not the one that edited it. How good the reviewer is gets measured in the playground, because that needs a real app's code:
+[evals/code-reviewer](https://github.com/pozyx/ai-sdlc-playground/tree/main/evals/code-reviewer). The `CLAUDE.md` files in
 `hooks/` and `skills/` hold the notes for working on them. Bump `version` in `.claude-plugin/plugin.json` when a
 change should reach projects that installed the plugin from git.

@@ -1,7 +1,12 @@
 # Changelog
 
 What changes for people who use the plugin. The version is the one in `plugins/sdlc/.claude-plugin/plugin.json`; from 0.10.0 on, each has a
-[release](https://github.com/pozyx/ai-sdlc-plugin/releases). How to update: [README](plugins/sdlc/README.md#update).
+[release](https://github.com/pozyx/ai-sdlc-plugin/releases). How to update: [README](README.md#update).
+
+## 0.12.1
+
+- A new front page for the README: quick start, one piece of work from start to finish, settings for several stacks, costs, what the guards don't notice, troubleshooting.
+  The plugin's own README is now the reference.
 
 ## 0.12.0
 
