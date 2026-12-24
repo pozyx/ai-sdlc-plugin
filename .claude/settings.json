@@ -20,6 +20,7 @@
       "Bash(claude plugin validate plugins/sdlc)",
       "Bash(claude plugin validate plugins/sdlc *)",
       "Bash(claude plugin validate .)",
+      "Bash(claude plugin validate . *)",
       "Bash(python3 plugins/sdlc/tests/test_hooks.py)",
       "Bash(python3 plugins/sdlc/tests/test_hooks.py *)"
     ],

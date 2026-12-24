@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code
+        run: npm install -g @anthropic-ai/claude-code@2.1.358 # fixed, so a new release can't block every PR; raise it now and then
 
       - name: Validate the plugin
         run: claude plugin validate plugins/sdlc
@@ -68,7 +68,7 @@ jobs:
       - name: Validate the marketplace
         run: claude plugin validate .
 
-  # The one check that `main` requires (`github.ciCheck` in .claude/sdlc.json). It must run even when a job above failed:
+  # The one CI check for the rule on `main` (`github.ciCheck` in .claude/sdlc.json). It must run even when a job above failed:
   # a skipped required check counts as passed.
   ci:
     needs: [hook-tests, validate]

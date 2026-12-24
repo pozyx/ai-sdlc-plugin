@@ -215,10 +215,10 @@ docstring lists its known holes.
 In a checkout of its repo (the plugin is in `plugins/sdlc/`, listed in `.claude-plugin/marketplace.json`):
 
 ```bash
-claude plugin marketplace add ./ --scope local      # the path stays in .claude/settings.local.json
-claude plugin install sdlc@ai-sdlc --scope project  # commits only "enabledPlugins"
-python3 plugins/sdlc/tests/test_hooks.py            # the hook tests (CI job hook-tests)
-claude plugin validate plugins/sdlc
+claude --plugin-dir plugins/sdlc           # a session that runs this copy instead of the installed one
+python3 plugins/sdlc/tests/test_hooks.py   # the hook tests (CI job hook-tests)
+claude plugin validate plugins/sdlc        # the plugin
+claude plugin validate .                   # the marketplace
 ```
 
 The skill trigger tests (does each skill fire on the prompts it should, and only those) are in `evals/`, one folder per
@@ -228,6 +228,6 @@ case. They cost usage (about $5 for the suite), so they run by hand after a skil
 cd plugins/sdlc && claude plugin eval . --ablation none --no-publish   # add --case <name> for one case
 ```
 
-The plugin then loads in place: an edit is live after `/reload-plugins` or in a new session. A session that was already open keeps the skills and hooks it loaded at its start, so test an edited skill in a new session, not the one that edited it. The `CLAUDE.md` files in
+With `--plugin-dir` the plugin loads in place: an edit is live after `/reload-plugins` or in a new session. A session that was already open keeps the skills and hooks it loaded at its start, so test an edited skill in a new session, not the one that edited it. The `CLAUDE.md` files in
 `hooks/` and `skills/` hold the notes for working on them. Bump `version` in `.claude-plugin/plugin.json` when a
 change should reach projects that installed the plugin from git.

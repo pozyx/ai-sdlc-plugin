@@ -8,7 +8,7 @@ The source of the `sdlc` Claude Code plugin (`plugins/sdlc/`) and its marketplac
 python3 plugins/sdlc/tests/test_hooks.py   # tests of the hooks and scripts; after every change to one
 claude plugin validate plugins/sdlc        # after a change to a skill, an agent or a manifest
 claude plugin validate .                   # the marketplace; after a change in .claude-plugin/
-claude --plugin-dir plugins/sdlc           # try an edit: a normal session runs the installed copy, not this source
+claude --plugin-dir plugins/sdlc           # try an edit; the installed copy, from GitHub, doesn't have it
 ```
 
 ## Rules
@@ -17,8 +17,8 @@ claude --plugin-dir plugins/sdlc           # try an edit: a normal session runs 
   project profile (`.claude/sdlc.json`, described in `plugins/sdlc/README.md`).
 - **This repo is public:** nothing from a private project goes into a file, an issue, a PR or a commit message.
 - **Version:** users only get a change when `version` in `plugins/sdlc/.claude-plugin/plugin.json` changes.
-- **Release:** only from a commit on `main` whose Mac jobs are green too. They run after each merge, not on PRs, and the check `ci` doesn't
-  wait for them.
+- **Release:** merging a new `version` releases it, since users get what is on `main`. The Mac jobs must be green before that, but they run only
+  after a merge, and the check `ci` doesn't wait for them. So start them on the PR's branch first: `gh workflow run ci.yml --ref <branch>`.
 - **Product docs:** the READMEs do the job of `docs/features.md` and `docs/user-guide.md`, which this repo doesn't have.
 - Notes on hooks and skills: `plugins/sdlc/hooks/CLAUDE.md`, `plugins/sdlc/skills/CLAUDE.md`.
 
