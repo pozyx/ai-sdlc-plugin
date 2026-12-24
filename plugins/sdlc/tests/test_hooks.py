@@ -1463,7 +1463,9 @@ def protected_name_cases():
         (root, "S=$PWD; cd src && cp a $S/notes", None), (root, "S=$PWD; cd lib && cp a $S/src/a", "ask"),
         (root, "echo '" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "' > $OUT", None),  # in time
         (root, "(cd src && ls); touch lib/x", None), (root, "(cd lib && ls); rm src/a", "ask"), (root, "(cd src; rm a)", "ask"),
-        (root, "cd $D/src && rm a", "ask"), (root, "cd $D && rm a", None),
+        (root, "sed -i 's/x/" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "/' lib/a", None),  # in time
+        (root, "echo '" + " ".join(['{"a":1,"b":{"c":2,"d":3}}'] * 2000) + "' > $OUT", None),
+        (root, "python3 -c 'run(\"ls > src/a\")'", "ask"), (root, "cd $D/src && rm a", "ask"), (root, "cd $D && rm a", None),
         (root, "F=lib/$x; rm $F", None), (root, f"F={root}/lib/$x; rm $F", None), (root, "FILES='a.tmp b.tmp'; rm $FILES", None), (root, "cp src/a \"$UNKNOWN_PLACE\"", "ask"),
     ]:
         got = decision(run("guard_bash.py", {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
@@ -1502,11 +1504,13 @@ def spelling_cases():
               "cp a --target-directory=@", "install -m 644 a @", "rsync -a a @", "sed -i s/a/b/ @", "touch @", "mkdir -p @", "F=@; rm $F",
               "F=@; echo x > $F", "for f in @; do rm $f; done", "if true; then rm @; fi", "bash -c 'rm @'", "find @ -delete",
               "find @ -exec rm {} +", "git rm @", "git checkout -- @", "(cd lib && ls); rm @", "cat <<X > @\nhi\nX"]
-    folder_writes = ["cd @ && rm a", "(cd @; rm a)", "cd @ && cp /tmp/a ."]
+    folder_writes = ["(cd @; case $x in a) rm f ;; esac)", "(cd @; case $x in a|b) ls ;; (c) rm f ;; esac)", "(cd @ && ls > a)",
+                     "(cd @ && ls) | (cd @ && cat > a)", "cd @ && rm a", "(cd @; rm a)", "cd @ && cp /tmp/a ."]
     reads = ["cp @/a /tmp/x", "cp -r @ /tmp/x", "cp @/a lib/", "cp @/a $PWD/lib/", "cp @/a $(pwd)/x", "cp -t lib @/a", "cat @/a > lib/x",
              "cat @/a >> $PWD/x", "cat @/a 2>/dev/null", "cat @/a | tee lib/x", "sed s/a/b/ @/a > lib/x", "T=@; cp $T/a lib/",
              "T=@ && S=/tmp/s; cp $T/a $S/", "S=$PWD; cp @/a $S/", "S=$PWD; cd @ && cp a $S/x", "S=$(pwd); cd @; cat a > $S/x",
-             "cd @ && cat a > /tmp/x", "(cd @ && ls); touch lib/x", "rm lib/x; cd @ && ls", "for f in @/*; do cp $f lib/; done",
+             "(cd @ && ls) > lib/x", "N=$(cd @ && ls | wc -l); echo $N > lib/x", "(cd @; case $x in a) ls ;; esac) 2>&1 | tee lib/x",
+             "A=$(cd @ && ls); B=$(touch lib/x)", "cd @ && ls 2>&1", "sort < @/a > lib/x", "cd @ && cat a > /tmp/x", "(cd @ && ls); touch lib/x", "rm lib/x; cd @ && ls", "for f in @/*; do cp $f lib/; done",
              "find @ -exec cat {} +", "bash -c 'cp @/a lib/'", "install -m 644 @/a lib/", "rsync -a @/ lib/"]
     for shapes, places, caught in ((writes, [p + e for p in paths for e in ends], True), (folder_writes, paths, True), (reads, paths, False)):
         for shape in shapes:

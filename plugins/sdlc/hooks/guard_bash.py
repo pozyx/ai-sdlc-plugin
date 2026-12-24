@@ -35,7 +35,8 @@ DENY, ASK = "deny", "ask"
 OPEN, CLOSE = ["cd", "\0("], ["cd", "\0)"]
 SEPARATORS = {";", ";;", "&", "&&", "|", "||", "|&", "(", ")"}
 QUOTED_HEREDOC = re.compile(r"<<-?\s*(['\"])(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
-REDIRECTED = "<redirect>"  # stands for the command in a segment that only holds a redirection's file
+# Stand for the command in a segment that only holds a redirection's file, written or read.
+REDIRECTED, READ_FROM = "<redirect>", "<input>"
 # An unquoted * ? [ is marked while parsing: only those expand to file names.
 MARKS = {"*": "\ue000", "?": "\ue001", "[": "\ue002"}
 UNMARK = str.maketrans({mark: char for char, mark in MARKS.items()})
@@ -55,21 +56,26 @@ def substitutions(text: str) -> list[str]:
 def parse(text: str) -> list[list[str]]:
     """Split a script into simple commands, each a list of words, as bash does: quotes, escapes, comments, line
     continuations. A redirection's file becomes a segment of its own. ValueError on an unclosed quote."""
-    result, current, word, redirect, i = [], [], None, False, 0
+    result, current, word, redirect, i = [], [], None, "", 0
+    pattern = False  # where a pattern of a `case` stands: its `)` closes no parentheses
 
     def end_word() -> None:
         nonlocal word, redirect
         if word is not None:
             if redirect:
-                result.append([REDIRECTED, word])
+                result.append([redirect, word])
             else:
                 current.append(word)
-            word, redirect = None, False
+            word, redirect = None, ""
 
     def end_command() -> None:
-        nonlocal current, redirect
+        nonlocal current, redirect, pattern
         end_word()
-        redirect = False
+        redirect = ""
+        if "case" in current and "in" in current[current.index("case"):]:
+            pattern = True
+        elif current[:1] == ["esac"]:
+            pattern = False
         if current:
             result.append(current)
         current = []
@@ -103,13 +109,18 @@ def parse(text: str) -> list[list[str]]:
             if word is not None and word.isdigit():  # 2> file
                 word = None
             end_word()
+            start = i
             while text[i:i + 1] and text[i] in "<>&|":
                 i += 1
-            redirect = True
+            redirect = REDIRECTED if ">" in text[start:i] else READ_FROM
         elif c in ";&|()\n":
             end_command()
-            if c in "()":
+            if c in "()" and not pattern:
                 result.append(list(OPEN if c == "(" else CLOSE))
+            elif c == ")":
+                pattern = False
+            if c == ";" and text[i + 1:i + 2] in (";", "&"):  # the next pattern of a `case`
+                pattern, i = True, i + 1
             i += 1
         elif c.isspace():
             end_word()
@@ -135,7 +146,7 @@ def segments(command: str, marked: bool = False) -> list[list[str]]:
     if not marked:
         result = [[t.translate(UNMARK) for t in tokens] for tokens in result]
     for inner in substitutions(command):
-        result.extend(segments(inner, marked))
+        result += [list(OPEN), *segments(inner, marked), list(CLOSE)]
     return result
 
 
@@ -336,6 +347,12 @@ def braces(text: str) -> list[str]:
     return done + todo
 
 
+def places_in(text: str) -> list[str]:
+    """The paths in a word: its {a,b} written out. A word with many of them (JSON) stays as it is, with a $ in front: a place
+    that can't be told."""
+    return braces(text) if text.count("{") <= 3 else ["$" + text]
+
+
 def here_filled(command: str, cwd: str | None) -> str:
     """The command with $PWD and $(pwd) filled in: the session's folder up to the first `cd`; after it "." (the folder it is in
     then), but kept in an assignment, since it may be used after another `cd`."""
@@ -344,7 +361,7 @@ def here_filled(command: str, cwd: str | None) -> str:
 
     def fill(match: re.Match) -> str:
         if match.start() <= first:
-            return cwd if cwd and not re.search(r"\s", cwd) else "."
+            return cwd.replace(os.sep, "/") if cwd and not re.search(r"\s", cwd) else "."
         return match.group(0) if re.search(r"\w=[\"']?$", command[:match.start()]) else "."
 
     return HERE.sub(fill, command)
@@ -384,7 +401,7 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
             return named(command) or any(named(d + "/") for d in dirs)
         # segments() too: it still has the assignments. A value can be a list of paths.
         words = {part for tokens in [t for text in texts for t in expand(text) + segments(text) if t not in (OPEN, CLOSE)] for w in tokens
-                 for part in resolve(re.sub(r"^[\w-]+\+?=", "", w), known).split() for part in braces(part)}
+                 for part in resolve(re.sub(r"^[\w-]+\+?=", "", w), known).split() for part in places_in(part)}
         return any(protects(d) for d in dirs) or any(
             named(w.replace(root, "")) if "$" in w or "`" in w else any(protects(os.path.join(d, os.path.expanduser(w))) for d in dirs or [root])
             for w in words)
@@ -395,10 +412,10 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         written = re.sub(r"^(-t(?=.)|--target-directory=)", "", target)
         target = resolve(written, known)
         # A variable with a list of paths, or {a,b}.
-        parts = [p for part in (target.split() if target != written else [target]) for p in braces(part)] if root else []
-        if len(parts) > 1:
-            for part in parts:
-                look(part, dirs)
+        for part in [p for t in (target.split() if target != written else [target]) for p in places_in(t)] if root else [target]:
+            judge(part, dirs)
+
+    def judge(target: str, dirs: list[str]) -> None:
         if "$" in target or "`" in target:
             if named(target):
                 found.add("yes")
@@ -411,9 +428,10 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
                                and any(named(posixpath.normpath(f"{d}/{target}")) for d in dirs)):
             found.add("yes")
 
+    seen = {tokens[1] for parsed in passes for tokens in parsed if tokens[0] == REDIRECTED} | HARMLESS_TARGETS
     for _, target in [found for text in texts for found in REDIRECT.findall(text)]:
-        if target not in HARMLESS_TARGETS:
-            look(target, dirs)
+        if target not in seen:  # in quotes, e.g. for a program that runs it
+            look(target, [cwd] if cwd else [])
     for parsed, i, tokens in [(parsed, i, tokens) for parsed in passes for i, tokens in enumerate(parsed)]:
         cmd, args = program(tokens), tokens[1:]
         if cmd == "git":
@@ -423,6 +441,8 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
             named_args = args
         elif cmd in ("cp", "install", "rsync") and args:
             named_args = (target_folders(args) if cmd != "rsync" else []) or args[-1:]  # rsync's -t is something else
+        elif cmd == REDIRECTED and args[0] not in HARMLESS_TARGETS and not args[0].isdigit():  # 2>&1 is no file
+            named_args = args
         elif cmd == "find" and "-delete" in args:
             named_args = find_starts(args)
         elif cmd in ("git checkout", "git restore", "git rm", "git mv"):
