@@ -195,7 +195,12 @@ BASH_SEARCH = [
     ("grep -r x {src,data}", "deny"), ("rg x {src,data}", "deny"), ("cat {src,data}/*/*", "deny"), ("cat {src,data}/private/a.md", "deny"),
     ("cat data/{open,private}/a.md", "deny"), ("ls -R {src,data}", "deny"), ("find {src,data} -name x", "deny"), ("cat d{ata,oc}/*/*", "deny"),
     ("grep -r x {src,lib}", None), ("cat {src,data/open}/*", None), ("cat data/{open,other}/b.md", None), ("grep -rE 'a{1,2}' src", None),
-    ("cd src && grep -r x .", None), ("(cd src && ls); grep -r x .", "deny"), ("(cd data && ls); grep -r x src", None), ("tree -L 1", None), ("cat src/*", None), ("echo '*' \"data/*\"", None),
+    # A wildcard folder counts only when it can match the way to the sealed path.
+    ("grep -rn x data/*.md", None), ("rg x data/*.md", None), ("grep -rn x ./data/*.md", None), ("rg x data/[a-o]*", None),
+    ("grep -rn x data/*.{md,txt}", None), ("cd data && grep -rn x *.md", None), ("grep -rn x *.md", None),
+    ("grep -rn x data/*", "deny"), ("rg x data/*", "deny"), ("grep -rn x data/pri*", "deny"), ("rg x data/[^x]*", "deny"),
+    ("grep -rn x data/**/*.md", "deny"), ("grep -rn x *", "deny"), ("cd data && rg x *", "deny"), ("grep -rn x */../data", "deny"),
+    ("grep -rn x data/*.md data", "deny"), ("cd src && grep -r x .", None), ("(cd src && ls); grep -r x .", "deny"), ("(cd data && ls); grep -r x src", None), ("tree -L 1", None), ("cat src/*", None), ("echo '*' \"data/*\"", None),
     ("grep -r 'x.*' src", None), ("echo x | grep x", None), ("find data/open", None), ("cat data/*.md", None),
 ]
 SEARCH = [
@@ -1354,6 +1359,25 @@ def record_cases():
     yield gate(pr) is None, "None  Rec   an older review that ends later doesn't undo the newer one"
 
 
+def record_silent_cases():
+    """review_record.py in a project without a profile: nothing is written."""
+    repo = make_repo("record-bare", branch="main")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "a")
+    git(repo, "switch", "-q", "-c", "5-x")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "b")
+    state = os.path.join(repo, ".git", "sdlc-reviewed.json")
+
+    def review():
+        return run("review_record.py", {"cwd": repo, "agent_type": REVIEWER,
+                                        "last_assistant_message": f"Reviewed commit: {git(repo, 'rev-parse', 'HEAD')}"}, repo)
+
+    r = review()
+    yield r.returncode == 0 and r.stdout + r.stderr == "" and not os.path.exists(state), "      Rec   project not set up: silent, nothing written"
+    write(repo, ".claude/sdlc.json", "{}")
+    review()
+    yield os.path.exists(state), "      Rec   ...with a profile: recorded"
+
+
 def slow_stop_cases():
     """stop_tests.py: a command of its own, a time limit, odd output, no git."""
     def stop(root, active=False, sid=None, **env):
@@ -1631,7 +1655,7 @@ def package_cases():
 
 
 GROUPS = [
-    [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases], [stop_cases, slow_stop_cases], [own_change_cases],
+    [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
     [started_phase_cases, reopened_verify_cases], [intent_start_cases, same_label_cases], [team_phase_cases], [runner_cases],
     [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases],

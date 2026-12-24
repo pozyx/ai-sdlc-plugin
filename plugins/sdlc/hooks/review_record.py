@@ -15,6 +15,7 @@ checked out in another folder than the session's (a worktree), and a branch that
 reviewed too; the gate looks at what came after it.
 
 Stores {branch: sha} in the repo's git folder (shared by worktrees, never committed). Never blocks the subagent.
+In a project that isn't set up (no profile) it does nothing.
 """
 from __future__ import annotations
 
@@ -79,6 +80,8 @@ def main() -> None:
     if not found:
         return
     root = worktree.work_root(event)
+    if not cfg.set_up(root):
+        return
     sha = review_gate.git(root, "rev-parse", "--verify", "--quiet", f"{found[-1]}^{{commit}}")
     path = review_gate.state_path(root)
     if not sha or not path:

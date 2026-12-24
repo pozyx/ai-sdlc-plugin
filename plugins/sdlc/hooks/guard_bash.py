@@ -12,12 +12,17 @@ access to paths that the file-tool guard (protect_paths.py) can't see:
 In a project that isn't set up (no profile) it does nothing.
 
 This is a guardrail against accidents, not a sandbox: string checks can be bypassed on purpose (eval, base64, a script).
-Known holes for sealed paths: a program that reads a whole folder by itself (`tar`, `cp -r`, a test run), and git
-commands that print old content (`git log -p`, `git show`, `git diff`). It answers with JSON on stdout, like
-protect_paths. A profile it can't read makes every command ask.
+Known holes for sealed paths:
+  - a program that reads a whole folder by itself (`tar`, `cp -r`, a test run);
+  - git commands that print old content (`git log -p`, `git show`, `git diff`);
+  - an absolute wildcard as the search folder (`grep -r x /*`, `/ho*`): it is judged from the session's folder;
+  - a depth limit together with a wildcard folder (`find d* -maxdepth 1`): the depth counts from the folder before it.
+Needless question: `find` with an -exec that only tests, before a -prune (`-path x -exec test -d {} \\; -prune`).
+It answers with JSON on stdout, like protect_paths. A profile it can't read makes every command ask.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import posixpath
@@ -537,6 +542,16 @@ def searched(tokens: list[str]) -> tuple[list[str], int | None] | None:
     return (rest if pattern_given else rest[1:]) or ["."], None
 
 
+def glob_reaches(folder: str, pattern: str, path: str) -> bool:
+    """Can a search of what the glob matches in the folder run into the path? `docs/*.md` can't reach docs/private.
+    Yes when it can't be told (`**`, `..`)."""
+    given = [part for part in pattern.replace("[^", "[!").split("/") if part not in ("", ".")]
+    if ".." in given or any("**" in part for part in given):
+        return True
+    below = os.path.relpath(path, os.path.realpath(folder)).split(os.sep)
+    return all(fnmatch.fnmatchcase(name, part) for name, part in zip(below, given))
+
+
 def runs_into_sealed(command: str, sealed: list[str], cwd: str, root: str) -> str | None:
     """The sealed path that a search from above, or an unquoted glob, would reach without naming it."""
     known, here, outside = variables(command), cwd, []
@@ -564,10 +579,12 @@ def runs_into_sealed(command: str, sealed: list[str], cwd: str, root: str) -> st
         for folder in [f for word in (search[0] if search else []) for f in cfg.braces(word)]:
             # A glob in the folder's own path (`grep -r x d*`): from the part before it.
             fixed = re.split(r"[*?\[]", folder, maxsplit=1)
-            start = full(folder) if len(fixed) == 1 else full(fixed[0].rpartition("/")[0] or ".")
-            hit = cfg.sealed_below(start, root, sealed, search[1])
-            if hit:
-                return hit
+            before = fixed[0].rpartition("/")[0]
+            start = full(folder) if len(fixed) == 1 else full(before or ".")
+            for path in sealed:
+                if cfg.sealed_below(start, root, [path], search[1]) and (
+                        len(fixed) == 1 or glob_reaches(start, folder[len(before):], os.path.join(root, path))):
+                    return path
     return None
 
 
