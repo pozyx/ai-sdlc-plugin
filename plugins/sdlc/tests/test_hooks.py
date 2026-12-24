@@ -169,7 +169,10 @@ BASH = [
     ("git restore src/a.cs", "ask"), ("git restore --source=HEAD~1 src/a.cs", "ask"), ("git restore --staged --worktree src/a.cs", "ask"),
     ("git restore -SW src/a.cs", "ask"), ("git restore --staged src/a.cs", None), ("git restore -S src/a.cs", None),
     ("git push origin --delete x", "ask"), ("git push -d origin x", "ask"), ("git push origin :x", "ask"),
-    ("git push origin HEAD:x", None), ("git push --dry-run origin x", None), ("git push --force origin :x", "deny"),
+    ("git checkout -f main", "ask"), ("git switch --discard-changes main", "ask"), ("git switch -f main", "ask"), ("git switch main", None),
+    # A question never hides a denial further on.
+    ("git stash drop && git reset --hard", "deny"), ("git restore x; rm -rf y", "deny"), ("git clean -fd && git push --force", "deny"),
+    ("echo x > .github/workflows/ci.yml; rm -rf y", "deny"), ("git push origin HEAD:x", None), ("git push --dry-run origin x", None), ("git push --force origin :x", "deny"),
     # A redirection after the target doesn't hide it.
     ("cp /tmp/x .github/workflows/ci.yml 2>/dev/null", "ask"), ("cp .github/workflows/ci.yml /tmp/x 2>/dev/null", None),
     # Reading an installed copy, or a plugin's data folder, isn't a write into it.
