@@ -248,9 +248,11 @@ guard and run is set in the profile, and nothing else about them.
 **Your own version:** for other stages, skills or hooks, fork the repository and install your fork instead:
 
 1. Fork [pozyx/ai-sdlc-plugin](https://github.com/pozyx/ai-sdlc-plugin) on GitHub.
-2. `/plugin marketplace remove ai-sdlc`, then `/plugin marketplace add <you>/ai-sdlc-plugin` and `/plugin install sdlc@ai-sdlc`. The commands stay the same.
+2. In a terminal, in your project: `claude plugin marketplace add <you>/ai-sdlc-plugin`, then `claude plugin update sdlc@ai-sdlc --scope <scope>` (`claude plugin list`
+   shows the scope). It takes the place of the original, and the commands stay the same. Don't remove the old marketplace first: that also takes the plugin out of the
+   project's settings.
 3. Run `/sdlc:setup use my fork` in your projects, so that their settings and workflows point to it.
-4. Get later changes with "Sync fork" on GitHub.
+4. Raise `version` in `plugins/sdlc/.claude-plugin/plugin.json` with every change of yours, or it doesn't arrive. Get later changes of the original with "Sync fork" on GitHub.
 
 Never edit the installed copy: the next update replaces it.
 
