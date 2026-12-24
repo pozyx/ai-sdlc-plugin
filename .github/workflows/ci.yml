@@ -4,12 +4,14 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # by hand, e.g. to run the Mac jobs on a branch before its merge
 
 permissions:
   contents: read
 
+# A newer push to a PR cancels its older run. On main every merge keeps its own run, Mac jobs included.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -22,8 +24,6 @@ jobs:
         include: # 3.9 is the oldest Python the hooks support
           - {os: ubuntu-24.04, python: "3.9"} # ubuntu-latest no longer has it
           - {os: ubuntu-latest, python: "3.13"}
-          - {os: macos-latest, python: "3.9"}
-          - {os: macos-latest, python: "3.13"}
     steps:
       - uses: actions/checkout@v7
 
@@ -33,3 +33,53 @@ jobs:
 
       - name: Hook tests
         run: python3 plugins/sdlc/tests/test_hooks.py
+
+  # Not on PRs, and not in the `ci` job below: a Mac machine can take very long to come, and GitHub
+  # cancels a job that waits too long (seen after about 15 minutes): run it again. Green on main before a release.
+  hook-tests-mac:
+    name: hook-tests (macos-latest, Python ${{ matrix.python }})
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Hook tests
+        run: python3 plugins/sdlc/tests/test_hooks.py
+
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Validate the plugin
+        run: claude plugin validate plugins/sdlc
+
+      - name: Validate the marketplace
+        run: claude plugin validate .
+
+  # The one check that `main` requires (`github.ciCheck` in .claude/sdlc.json). It must run even when a job above failed:
+  # a skipped required check counts as passed.
+  ci:
+    needs: [hook-tests, validate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done
