@@ -250,13 +250,31 @@ def find_starts(args: list[str]) -> list[str]:
     return starts or ["."]
 
 
+def left_out(args: list[str], at: int) -> bool:
+    """Does find skip what the filter at this place picks? `! -path x`, `-path x -type d -prune`, also for a group in \\( \\)."""
+    negated, level = args[:at][-1:] in (["-not"], ["!"]), 0
+    for i in range(at - 1, -1, -1):  # the groups it is in
+        level += {")": 1, "(": -1}.get(args[i], 0)
+        if level < 0:
+            negated, level = negated != (args[:i][-1:] in (["-not"], ["!"])), 0
+    level, skipping = 0, False
+    for a in args[at + 2:]:  # -prune in the same chain; after an -o, only what follows the group still belongs to it
+        level += {"(": 1, ")": -1}.get(a, 0)
+        if level < 0:
+            level, skipping = 0, False
+        elif level == 0 and a in ("-o", "-or", ","):
+            skipping = True
+        elif level == 0 and a == "-prune" and not skipping:
+            return True
+    return negated
+
+
 def find_places(args: list[str]) -> list[str]:
     """What a find command acts on: the folders it starts from, and the paths its filters pick (`-path '*/x/*'` is x), but not
-    those they leave out (`-not -path`, `-path x -prune`)."""
+    those they leave out (left_out)."""
     places = find_starts(args)
     for i, a in enumerate(args[:-1]):
-        if a in ("-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex") and args[i + 2:i + 3] != ["-prune"] \
-                and (i == 0 or args[i - 1] not in ("-not", "!")):
+        if a in ("-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex") and not left_out(args, i):
             value = args[i + 1].replace("\\", "").translate(UNMARK)
             places.append(re.sub(r"^(\.?\*)+/?|/?(\.?\*)+$", "", value) or ".")
     return places

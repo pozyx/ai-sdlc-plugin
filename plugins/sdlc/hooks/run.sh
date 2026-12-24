@@ -10,7 +10,7 @@ here=$(dirname "$0")
 reviewer=
 if [ "$script" = reviewer_git_only.py ]; then
   input=$(cat)
-  case $input in *'"agent_type"'*:code-reviewer\"*) reviewer=yes ;; esac
+  case $input in *'"agent_type"'*\"sdlc:code-reviewer\"*) reviewer=yes ;; esac
   exec <<EOF
 $input
 EOF

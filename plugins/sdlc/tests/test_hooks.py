@@ -1413,8 +1413,8 @@ def runner_cases():
     os.symlink(shutil.which("cat"), os.path.join(none, "cat"))
     yield reviewer(BARE, none, agent_type=REVIEWER).returncode == 2, "block Run   the reviewer agent, no python3, project not set up"
     yield reviewer(BARE, f"{broken}:{none}", agent_type=REVIEWER).returncode == 3, "block Run   the reviewer agent, python3 fails, not set up"
-    for path in (none, f"{broken}:{none}"):
-        r = reviewer(BARE, path)
+    for path, kind in ((none, None), (f"{broken}:{none}", None), (none, "other:code-reviewer")):
+        r = reviewer(BARE, path, **({"agent_type": kind} if kind else {}))
         yield r.returncode == 0 and r.stdout + r.stderr == "", "      Run   ...anyone else there: silent, also when the command names it"
     r = reviewer(BARE, ENV["PATH"], agent_type=REVIEWER)
     yield decision(r.stdout) == "deny", "deny  Run   the reviewer agent, all well, not set up"
@@ -1524,6 +1524,8 @@ def spelling_cases():
               "cp a --target-directory=@", "install -m 644 a @", "rsync -a a @", "sed -i s/a/b/ @", "touch @", "mkdir -p @", "F=@; rm $F",
               "F=@; echo x > $F", "for f in @; do rm $f; done", "if true; then rm @; fi", "bash -c 'rm @'", "find @ -delete",
               "find . -path '@/*' -delete", "find . -type f -path '@' -exec rm {} +", "find . -path @ -exec mv {} /tmp ';'",
+              "find . \\( -path '@/*' -o -name x \\) -delete", "find . -name .git -prune -o -path '@/*' -delete",
+              "find . -path '@/*' -delete -o -name x -prune", "find . ! \\( ! -path '@/*' \\) -delete",
               "find . -path '@/*' -exec bash -c 'rm {}' ';'",
               "find @ -exec rm {} +", "git rm @", "git checkout -- @", "(cd lib && ls); rm @", "cat <<X > @\nhi\nX"]
     folder_writes = ["(cd @; case $x in a) rm f ;; esac)", "(cd @; case $(uname) in Linux) rm f ;; esac)",
@@ -1535,6 +1537,8 @@ def spelling_cases():
              "(cd @ && ls) > lib/x", "N=$(cd @ && ls | wc -l); echo $N > lib/x", "(cd @; case $x in a) ls ;; esac) 2>&1 | tee lib/x",
              "A=$(cd @ && ls); B=$(touch lib/x)", "cd @ && ls 2>&1", "sort < @/a > lib/x", "cd @ && cat a > /tmp/x", "(cd @ && ls); touch lib/x", "rm lib/x; cd @ && ls", "for f in @/*; do cp $f lib/; done",
              "find @ -exec cat {} +", "find . -path '@/*' -exec cat {} +", "find . -not -path '@/*' -name x -delete",
+             "find . \\( -path @ -o -path ./.git \\) -prune -o -name x -exec rm {} +", "find . -not \\( -path ./.git -o -path @ \\) -delete",
+             "find . -path @ -type d -prune -o -name x -delete", "find . \\( -path ./a -o \\( -type d -path @ \\) \\) -prune -o -name x -delete",
              "find . ! -path '@/*' -name x -delete", "find . -path @ -prune -o -name x -delete", "find . -path '@/*' -exec cp {} lib/ ';'", "bash -c 'cp @/a lib/'", "install -m 644 @/a lib/", "rsync -a @/ lib/"]
     for shapes, places, caught in ((writes, [p + e for p in paths for e in ends], True), (folder_writes, paths, True), (reads, paths, False)):
         for shape in shapes:
