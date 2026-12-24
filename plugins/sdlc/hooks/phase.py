@@ -156,15 +156,14 @@ def _tip(root: str, branch_name: str) -> str:
         return ""
 
 
-def _issue_tips(root: str, num: str) -> list[str]:
-    """The last commits of the issue's branches here (37-slug, feat/37-slug), and the one checked out: its new branch may start there."""
+def _tips(root: str) -> list[str]:
+    """The last commit of every branch here: a new branch may start from any of them, and none of these is its own."""
     try:
-        r = subprocess.run(["git", "for-each-ref", "--format=%(HEAD)%(objectname) %(refname:short)", "refs/heads"], cwd=root,
+        r = subprocess.run(["git", "for-each-ref", "--format=%(objectname)", "refs/heads"], cwd=root,
                            capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         return []
-    refs = [(line[0], *line[1:].split(" ", 1)) for line in r.stdout.splitlines()]
-    return [sha for mark, sha, name in refs if mark == "*" or re.match(rf"(?:issue-)?{num}-", name.split("/")[-1])]
+    return sorted(set(r.stdout.split()))
 
 
 def started(root: str) -> dict:
@@ -269,7 +268,7 @@ def advance(root: str, state: dict, intent: str = "") -> dict:
     name = branch(root)
     own = label(root, name)
     if intent and not work_items(root, f"{intent}-"):
-        return {**state, "label": f"[intent] #{intent}", "branch": "", "over": own, "tips": _issue_tips(root, intent)}
+        return {**state, "label": f"[intent] #{intent}", "branch": "", "over": own, "tips": _tips(root)}
     if state.get("over") and state["over"] == own:
         return state
     if own:
