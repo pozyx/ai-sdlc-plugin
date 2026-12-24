@@ -1,0 +1,24 @@
+name: Idea for the process
+description: Something in the process got in the way, or could be better. Also for what a retro found.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: This repository is public. Please leave out names, code, paths and links from your own project.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What got in the way?
+      description: In general words. Which command or stage, what happened, what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Leaving something out counts too.
+  - type: input
+    id: version
+    attributes:
+      label: Version of the plugin
+      description: "`claude plugin list` shows it."

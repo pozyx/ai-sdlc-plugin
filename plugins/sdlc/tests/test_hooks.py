@@ -442,7 +442,7 @@ def script_cases():
     write(repo, "docs/process-log.md", "# Process log\n\n- 2026-12-12: an idea (x)\n")
     gather = [os.path.join(BIN, "sdlc-retro-gather"), "2026-12-01"]
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**os.environ, **FAKE_PATH}).stdout
-    yield "an idea" in out and "A merged PR" in out and "not in this repo" in out, "      Retro without the plugin's source"
+    yield "an idea" in out and "A merged PR" in out and "a local copy: " in out, "      Retro without the plugin's source"
     marks = [line.endswith("(no review.md)") for line in out.splitlines() if re.match(r"#[789]  2026", line)]
     yield marks == [False, True, True], "      Retro marks the PRs whose reviews are only on the PR"
     write(repo, ".claude-plugin/marketplace.json",
@@ -452,6 +452,20 @@ def script_cases():
     git(repo, "commit", "-q", "-m", "Plugin change")
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**os.environ, **FAKE_PATH}).stdout
     yield "plugins/sdlc/ in this repo" in out and "Plugin change" in out, "      Retro with the plugin's source in the repo"
+    # An installed copy: the marketplace says where it came from, gh whether the user can push there.
+    away = make_repo("retro-away")
+    copy = os.path.join(CONFIG, "plugins", "cache", "mine", "sdlc", "9.9.9", "bin")
+    shutil.copytree(BIN, copy)
+    fake = os.path.join(BASE, "fake-claude")
+    for market, want in [({"name": "mine", "source": "github", "repo": "me/fork"}, "the repository me/fork (marketplace mine)"),
+                         ({"name": "mine", "source": "git", "url": "https://github.com/me/fork.git"}, "the repository me/fork (marketplace mine)"),
+                         ({"name": "mine", "source": "git", "url": "https://git.example.com/me/fork.git"}, "not on GitHub: https://git.example.com"),
+                         ({"name": "mine", "source": "directory", "path": "/x/y"}, "not on GitHub: /x/y"), ({"name": "other", "repo": "a/b"}, "not on GitHub\n")]:
+        write(fake, "claude", f"#!/bin/sh\necho '{json.dumps([market])}'\n")
+        os.chmod(os.path.join(fake, "claude"), 0o755)
+        out = subprocess.run([os.path.join(copy, "sdlc-retro-gather"), "2026-12-01"], cwd=away, capture_output=True, text=True,
+                             env={**ENV, "PATH": f"{fake}:{FAKE_PATH['PATH']}"}).stdout
+        yield want in out, f"      Retro an installed copy: {want.strip()}"
     mem = os.path.join(CONFIG, "projects", re.sub(r"[^A-Za-z0-9]", "-", repo), "memory")
     write(mem, "a-fact.md", "x")
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**ENV, **FAKE_PATH}).stdout
@@ -1723,6 +1737,11 @@ def package_cases():
     scripts = {_text(os.path.join(c, "project.sh")) for c in cases}
     yield len(cases) > 15 and len(scripts) == 1 and "sdlc.json" in scripts.pop(), "      Pkg   every trigger test gets the same project"
     yield all("scaffold_script: project.sh" in _text(os.path.join(c, "case.yaml")) for c in cases), "      Pkg   ...and runs its script"
+    log = os.path.join(PLUGIN, "..", "..", "CHANGELOG.md")  # in the plugin's own repo; an installed copy has none
+    with open(os.path.join(PLUGIN, ".claude-plugin", "plugin.json")) as f:
+        manifest = json.load(f)
+    yield not os.path.exists(log) or f"## {manifest['version']}\n" in _text(log), f"      Pkg   {manifest['version']} is in CHANGELOG.md"
+    yield os.path.isfile(os.path.join(PLUGIN, manifest["icon"])), "      Pkg   the icon exists"
     # `gh issue view --comments` prints the comments without the issue's own text.
     bad = [p for p in os.popen(f"find {PLUGIN} -name '*.md' -not -path '*/evals/*'").read().split()
            if re.search(r"gh issue view[^`\n]*--comments", open(p).read())]

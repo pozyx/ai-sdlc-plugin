@@ -1,0 +1,34 @@
+# Changelog
+
+What changes for people who use the plugin. The version is the one in `plugins/sdlc/.claude-plugin/plugin.json`; from 0.10.0 on, each has a
+[release](https://github.com/pozyx/ai-sdlc-plugin/releases). How to update: [README](plugins/sdlc/README.md#update).
+
+## 0.12.0
+
+- `/sdlc:retro` knows where the plugin came from: with write access it prepares a PR there, otherwise it drafts an issue and sends it only after your yes.
+- A project's own `CLAUDE.md` and rules win over the plugin's text where they differ.
+- README: how to adapt the plugin or keep your own version. Notes for contributors, issue templates, this changelog, an icon.
+
+## 0.11.0
+
+- New ways besides the full chain: small changes with one approval, urgent fixes, undoing a merged change, pausing, dropping, splitting an item that is too big.
+- `/sdlc:intent` also starts from an idea and drafts the issue.
+- The session title and the status line show "dropped".
+
+## 0.10.0
+
+- `/sdlc:setup` shows all proposals at once, checks the tools first, goes on after its PR is merged, and offers a browser tool for web apps.
+- `/sdlc:setup remove` takes the process out of a project.
+- The `@claude` and maintenance workflows run a fixed release of the plugin. **Run `/sdlc:setup` to change existing ones.**
+- PRs from forks and by Dependabot pass the review check with a warning, since Claude can't review them.
+- The guard asks before `git stash drop` and `clear`, `git branch -D`, `git checkout -- <file>`, `git restore` and deleting a remote branch.
+
+## 0.9.0
+
+- In a project that isn't set up, the plugin stays silent except for one line per session.
+- The guards for sealed and protected paths see the ordinary spellings of a command. When a guard can't run, the call is stopped or asked about.
+- Needs Claude Code 2.1.295 or newer for that.
+
+## 0.8.0
+
+- First version in this repository.

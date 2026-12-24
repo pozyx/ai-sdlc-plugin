@@ -238,6 +238,25 @@ They catch forgetting, not malice: `eval`, a script or `gh api` gets past them. 
 reads a whole folder by itself (`tar`, `cp -r`, a test run), and git commands that print old content (`git log -p`, `git show`,
 `git diff`). Keep what must never leak out of the repo. Each hook's docstring lists its known holes.
 
+## Make it your own
+
+**Without changing the plugin:** the project's `CLAUDE.md` and `.claude/rules/` add to the plugin's instructions and win where they differ, for example "commit
+messages are in German" or "no `docs/user-guide.md` here". Commands, folders, guarded paths and approvals are set in the
+[profile](#the-project-profile-claudesdlcjson). What a rule can't change are the hooks; the profile can.
+
+**Your own version:** for other stages, skills or hooks, fork the repository and install your fork instead:
+
+1. Fork [pozyx/ai-sdlc-plugin](https://github.com/pozyx/ai-sdlc-plugin) on GitHub.
+2. `/plugin marketplace remove ai-sdlc`, then `/plugin marketplace add <you>/ai-sdlc-plugin` and `/plugin install sdlc@ai-sdlc`. The commands stay the same.
+3. Run `/sdlc:setup` in your projects, so that their settings and workflows point to your fork.
+4. Get later changes with "Sync fork" on GitHub.
+
+Never edit the installed copy: the next update replaces it.
+
+**Improve it from use:** `/sdlc:retro` sorts what you accept into changes for this project only and changes that are useful everywhere. The second kind goes back
+to where your plugin comes from: with write access (your own repository or fork) it prepares a PR there; otherwise it drafts an issue, which is sent only after you have
+seen its text and said yes. Nothing about your project is to go into either; read the text with that in mind.
+
 ## Known limits
 
 - One profile per repo, so one build and one test command, also when the repo holds several projects. What works: a command that runs all their
@@ -253,6 +272,8 @@ reads a whole folder by itself (`tar`, `cp -r`, a test run), and git commands th
   sessions; a change on a branch is tried with `claude --plugin-dir <its copy>`.
 
 ## Developing the plugin
+
+How to propose a change: [CONTRIBUTING.md](https://github.com/pozyx/ai-sdlc-plugin/blob/main/CONTRIBUTING.md).
 
 In a checkout of its repo (the plugin is in `plugins/sdlc/`, listed in `.claude-plugin/marketplace.json`):
 

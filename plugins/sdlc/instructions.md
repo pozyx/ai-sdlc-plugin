@@ -3,7 +3,7 @@
 Work goes through stages, and the user approves each one before the next starts. The skills run the stages; the
 detail they share (branches, how gates are recorded, what a late change reopens) is in
 `${CLAUDE_PLUGIN_ROOT}/rules/work-items.md`. Project facts (commands, folders, sealed paths, how to start the app) are
-in the project profile `.claude/sdlc.json`.
+in the project profile `.claude/sdlc.json`. The project's own CLAUDE.md and `.claude/rules/` add to this text and win where they differ.
 
 ## The chain
 
