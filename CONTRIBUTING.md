@@ -25,7 +25,7 @@ PRs from forks get no automatic review by Claude, because GitHub gives them no s
 - **For any project:** nothing personal, nothing about one project, nothing tied to one technology. What differs between projects belongs in the project profile.
 - **Hooks** use only Python's standard library, run on Python 3.9, and come with test cases for what they stop and what they let through.
 - **Text for Claude** costs context in every session: the shortest wording that works. Details belong in a file that is read only when needed.
-- **A change in behaviour** also changes [the plugin's README](plugins/sdlc/README.md).
+- **A change in behaviour** also changes [the front page](README.md) or [the reference](plugins/sdlc/README.md), wherever it is described.
 
 Notes on how the parts work: [CLAUDE.md](CLAUDE.md), [hooks](plugins/sdlc/hooks/CLAUDE.md), [skills](plugins/sdlc/skills/CLAUDE.md).
 
