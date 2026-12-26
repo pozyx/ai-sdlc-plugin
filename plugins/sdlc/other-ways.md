@@ -41,7 +41,7 @@ Something is broken for users now. Only the user calls a change urgent, never Cl
   - **A merge goes out by itself:** if that has a condition (e.g. only with a new version), check that this merge met it. Look at its deployment
     (`gh run list --commit <sha>`), and say so if it fails.
   - **Nobody uses it yet:** the merge finishes it, so its PR says "Closes #<n>" unless something is still missing.
-  - **Otherwise** say what the user has to start: a release, or an extra one before the next fixed date.
+  - **Otherwise** say what still has to be started, and by whom: a release, or an extra one before the next fixed date.
   - **Close the issue** when users have it and nothing is missing any more. Users have it when the user says so, or when GitHub shows it: a published release whose tag contains
     the merge (`git fetch --tags`, `git tag --contains <sha>`), or its deployment that succeeded. Look right after the merge and on "continue #<n>"; don't wait for it.
 - **Release branches:** the fix starts from the branch users run, not from `<default>`.

@@ -211,7 +211,8 @@ GitHub never counts the author's own approval. So with 1 or more, someone else n
 
 ## From the merge to your users
 
-The plugin's work ends with the merge. **Releasing and deploying stay with your project's own tools,** and there is no command for it, on purpose.
+The plugin's work ends with the merge. **Releasing and deploying stay with your project's own tools.** The plugin has no command for it, on purpose,
+and Claude starts neither unless you ask.
 
 It does keep in mind that merged isn't the same as delivered. Setup asks how a merge reaches your users: by itself, with a version that someone releases, through release branches, on
 fixed dates, or not at all yet. The answer goes into your `CLAUDE.md`, under `## Releases`. Then:

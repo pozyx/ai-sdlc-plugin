@@ -217,7 +217,7 @@ from the code with three sections:
   reach your users?"** By itself after every merge; with a version that someone releases; through release branches; on fixed dates; or nobody uses it yet. Suggest the answer that the
   repo shows, and say from what: `git tag`, `gh release list`, workflows that deploy or publish and what starts them, branches like `release/*`.
   Write what happens and who or what starts it, e.g. "Users get a merge with the next version: a maintainer publishes a release on GitHub, and `release.yml` does the
-  rest." With release branches, also which ones users run. If CLAUDE.md already says it elsewhere, propose to put it under this heading. The plugin only reads it: it releases nothing.
+  rest." With release branches, also which ones users run. If CLAUDE.md already says it elsewhere, propose to put it under this heading. The plugin only reads it and starts no release by itself.
 
 If it exists, offer only a missing section. Lines that repeat the plugin's instructions (one question per message,
 which subagent to use) cost always-on context twice: point them out, and remove them only if the user agrees.
