@@ -18,10 +18,14 @@ claude --plugin-dir plugins/sdlc           # try an edit; the installed copy, fr
 - **This repo is public:** nothing from a private project goes into a file, an issue, a PR or a commit message.
 - **Version:** users only get a change when `version` in `plugins/sdlc/.claude-plugin/plugin.json` changes. Each version gets a section in
   `CHANGELOG.md`, in words a user understands.
-- **Release:** merging a new `version` releases it, since users get what is on `main`; the merge's CI run then tags it `v<version>`. On a PR with a
-  new version the check `ci` also waits for the Mac job. GitHub cancels it when no machine came in time: `gh run rerun <run id> --failed`.
+- **Mac job:** on a PR with a new version the check `ci` also waits for it. GitHub cancels it when no machine came in time: `gh run rerun <run id> --failed`.
 - **Product docs:** the READMEs do the job of `docs/features.md` and `docs/user-guide.md`, which this repo doesn't have.
 - Notes on hooks and skills: `plugins/sdlc/hooks/CLAUDE.md`, `plugins/sdlc/skills/CLAUDE.md`.
+
+## Releases
+
+By itself: merging a new `version` to `main` releases it, and users get it with their next plugin update. The merge's CI run then tags it `v<version>`. A merge without a new
+`version` reaches nobody until the next one.
 
 ## Architecture
 

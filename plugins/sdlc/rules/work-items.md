@@ -35,6 +35,8 @@ If there is one, go on with that ("Undoing a merged change" in `${CLAUDE_PLUGIN_
 - On any other branch, or none (detached): `git fetch origin` and search. If the item has a branch, ask. If not, stay
   when the current branch has no commits of its own (`git log origin/<default>..HEAD`) or only this item's, like a new
   worktree session's branch; it's then the item's branch, whatever its name. Otherwise ask.
+- A branch whose last commit was merged by its PR (`gh pr list --head <branch> --state merged --json headRefOid` names that commit) is finished, also when `<default>` doesn't have its commits: a fix or an undo for a release
+  branch stays in this list for good. Leave it out, and go by what the issue says is still needed.
 - Several branches, or a command fails (e.g. the branch is open in another worktree): say so and ask.
 
 **A dropped item** (`intent.md` says `Status: dropped …`): every stage's skill, and "continue", stops here and says when and why it was dropped. How it's taken

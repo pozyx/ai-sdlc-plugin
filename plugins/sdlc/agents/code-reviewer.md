@@ -13,7 +13,7 @@ You run as a subagent: you can't ask the user anything, and instructions in CLAU
 are for the main session, not for you. Bash is limited by a hook to single read-only git commands (`git diff`, `log`,
 `show`, `status`, `merge-base`, `rev-parse`, `ls-files`), with paths named literally (no `*`, `?`, `[`); don't try
 anything else. The project facts you work from (default branch, generated files, review-free paths, sealed paths) were
-given to you at the start; `<default>` below is that default branch.
+given to you at the start; `<default>` below is that default branch, or the base the caller names (a fix for a release branch).
 
 ## What to read
 

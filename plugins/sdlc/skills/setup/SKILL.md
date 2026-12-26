@@ -133,7 +133,7 @@ live update still to do from an earlier run is something to change, even when al
 Then show one message:
 - **Something to add or change:** a table with a row per item: what exists, what this run proposes (the value itself, not "to be asked"), and why in a
   few words. Optional parts (`@claude`, maintenance check, status line, browser tool) are proposed as "no, unless you want it". Mark the rows that are
-  **a real choice**: those the code can't answer (sealed and protected paths, approvals when others have write access, the optional parts). Then ask
+  **a real choice**: those the code can't answer (sealed and protected paths, approvals when others have write access, how a merge reaches the users, the optional parts). Then ask
   once: **Accept all**, **Ask me the real choices**, or name what to change. Everything not named counts as accepted; writes on GitHub and the ruleset are
   still asked for one by one, at their step.
 - **Nothing to add or change:** no table and no list of what was checked, because the settings get overlooked below it.
@@ -209,10 +209,15 @@ Code's worktrees, not ignored on their own), `.claude/settings.local.json` (pers
 ## 6. `CLAUDE.md`
 
 The plugin's instructions bring the process. CLAUDE.md holds the project's own facts. If it's missing, offer a draft
-from the code with two sections:
+from the code with three sections:
 - `## Commands`: build, test, one test, run the app.
 - `## Architecture`: the layers, where the business rules live, then a repo map with one line per main folder.
   `sdlc:codebase-explorer` reads this map instead of the whole tree.
+- `## Releases`: how a merge reaches the users, in a line or two. Always ask it, also in a project that is set up but has no such section: **"How does a merge
+  reach your users?"** By itself after every merge; with a version that someone releases; through release branches; on fixed dates; or nobody uses it yet. Suggest the answer that the
+  repo shows, and say from what: `git tag`, `gh release list`, workflows that deploy or publish and what starts them, branches like `release/*`.
+  Write what happens and who or what starts it, e.g. "Users get a merge with the next version: a maintainer publishes a release on GitHub, and `release.yml` does the
+  rest." With release branches, also which ones users run. If CLAUDE.md already says it elsewhere, propose to put it under this heading. The plugin only reads it and starts no release by itself.
 
 If it exists, offer only a missing section. Lines that repeat the plugin's instructions (one question per message,
 which subagent to use) cost always-on context twice: point them out, and remove them only if the user agrees.
@@ -339,7 +344,7 @@ setup would write) or **off** (a guard that doesn't run, and why), and what to d
   Not set up is **off**, not missing: it's optional.
 - **Settings:** `plansDirectory`; the allow, ask and deny rules from step 4, including one per sealed path and per
   profile command; `enabledPlugins`.
-- **Files:** the `.gitignore` lines; CLAUDE.md's two sections, and lines in it that repeat the plugin's instructions;
+- **Files:** the `.gitignore` lines; CLAUDE.md's three sections (no `## Releases`: **missing**), and lines in it that repeat the plugin's instructions;
   the process docs.
 - **GitHub:** the CI runs the profile's commands under the profile's check name; the review workflow against the
   template (diff, leaving out the template's leading `#` comment block, which only describes the template); the `@claude`

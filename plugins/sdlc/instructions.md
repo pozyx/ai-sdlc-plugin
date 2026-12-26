@@ -78,6 +78,12 @@ and reviews; `--now` skips the wait. It only reads, so it runs without a prompt.
 which never reports green; a failure both report is handled once. Never wait for human reviewers: their comments arrive through Auto-fix or the user.
 Use it instead of `gh api` calls or digging in logs. This deliberately overrides the app's "don't watch CI" default.
 
+## After the merge
+
+A merge isn't always with the users yet. The project's CLAUDE.md says under `## Releases` how it gets there. After every merge, say in one line what is still
+needed, e.g. "Merged; users get it with the next release, which you start." Without that section: say that it's missing and that `/sdlc:setup` asks for it.
+Never release, tag or deploy anything unasked; how it's done is the project's own way. An urgent fix isn't finished before users have it (`other-ways.md`).
+
 ## Process ideas
 
 When something in the process gets in the way, or an idea to improve it comes up during any work, add one dated line
@@ -89,5 +95,5 @@ is unsafe.
 
 The work-item files are the memory, not the conversation: after `/clear`, "continue" picks the work item up from them.
 A branch `<issue#>-<slug>` without a folder in `docs/work/` can be a small or urgent change under way: read its commits, issue and PR before starting an intent.
-"Continue #<n>" also looks for an unmerged branch `undo-<n>-*` (an undo under way), and for an item that was paused (the last comment on its issue or a "paused" commit says so):
-both go on by their section in `${CLAUDE_PLUGIN_ROOT}/other-ways.md`.
+"Continue #<n>" also looks for an unmerged branch `undo-<n>-*` (an undo under way), for an item that was paused (the last comment on its issue or a "paused" commit says so),
+and for an urgent fix that is merged but not with the users yet (its issue is still open and says so): all go on by their section in `${CLAUDE_PLUGIN_ROOT}/other-ways.md`.
