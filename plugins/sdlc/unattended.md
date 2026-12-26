@@ -47,7 +47,7 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
    on <date>`, and push. Leave out the PR's link and check results: a push only to add them would start the checks again.
 2. Open it yourself with `gh pr create --head <branch> --title "<title>" --reviewer <who started the run> --body-file <file>`,
    also if the run's prompt says to only link to
-   a prefilled page. The body has "Closes #<n>" (an urgent fix: "Refs #<n>", because its issue stays open until users have it), then in this order: assumptions, what wasn't checked (e.g. browser
+   a prefilled page. The body has "Closes #<n>" (an urgent fix: "Refs #<n>", because its issue stays open until users have it; "Closes" if `## Releases` says that nobody uses it yet and nothing is missing), then in this order: assumptions, what wasn't checked (e.g. browser
    steps) and how to check it, open or waived findings, what changes and how it was tested, links to the stage files, and
    what is still needed after the merge before users have it (`## Releases` in the project's CLAUDE.md; if that is missing, say so).
 3. Don't wait for the checks. Finish with a short comment: the PR's link and what the user should look at first.
