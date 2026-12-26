@@ -1,7 +1,7 @@
-# sdlc: a development process for Claude Code
+# AI SDLC: a development process for Claude Code
 
-`sdlc` is a plugin for [Claude Code](https://code.claude.com). It takes each piece of work from a GitHub issue to a merged pull request in small stages, and you approve
-every stage before the next one starts.
+AI SDLC is a plugin for [Claude Code](https://code.claude.com). It takes each piece of work from a GitHub issue to a merged pull request in small stages, and you approve every stage
+before the next one starts. Inside Claude Code the plugin is called `sdlc`, so its commands start with `/sdlc:`. `ai-sdlc` is the marketplace it is installed from.
 
 - **You decide, Claude writes.** What to build, how it should behave and how it gets built are short files in your repository. You read them before there is any code.
 - **Tests come first,** are seen failing, and only then comes the code.
@@ -31,9 +31,8 @@ It suits one person or a small team who want Claude to do most of the work and s
 | Optional: a Claude subscription (Pro, Max, Team or Enterprise) | For the parts that run [on GitHub](#claude-on-github), which sign in with a token of it |
 | Optional: Chrome and Node.js | For web apps, so that Claude can try a change in a real browser |
 
-**Windows without WSL is untested.** You may try it, and setup only warns. But the guards watch the Bash tool, not PowerShell. With WSL, install and
-use it inside WSL, in a terminal or in a WSL session of the desktop app. Claude Code's documentation says that [the app's WSL sessions](https://code.claude.com/docs/en/desktop-wsl) don't
-load plugins. In our use they do: this plugin is developed in one. If the commands are missing there, use `claude` in a terminal inside WSL.
+**Windows without WSL is untested.** You may try it, and setup only warns. But the guards watch the Bash tool, not PowerShell. WSL is
+supported, in a terminal and in the desktop app, although [the documentation](https://code.claude.com/docs/en/desktop-wsl) says that the app's WSL sessions don't load plugins.
 
 **GitHub only, on purpose.** Other issue trackers, such as Jira or Linear, and other git hosts aren't supported, and there are no plans for them.
 
@@ -90,16 +89,19 @@ secret. Claude never sees the token.
 ## One piece of work, start to finish
 
 ```mermaid
-flowchart LR
-    I["Issue"] --> A["Intent<br/>why"]
-    A -- "you approve" --> B["Spec<br/>what it does"]
-    B -- "you approve" --> C["Plan<br/>how"]
-    C -- "you approve" --> D["Build<br/>tests, then code"]
-    D --> E["Verify<br/>does it work?"]
-    E -- "you approve" --> F["Review<br/>and pull request"]
-    F -- "you approve" --> G["Merged"]
-    G -.-> R["Retro<br/>now and then"]
+flowchart TB
+    subgraph one [Decide]
+        direction LR
+        I([Issue]) --> A[Intent] -- ✓ --> B[Spec] -- ✓ --> C[Plan]
+    end
+    subgraph two [Deliver]
+        direction LR
+        D[Build] --> E[Verify] -- ✓ --> F[Review] -- ✓ --> G([Merged])
+    end
+    one -- ✓ --> two
 ```
+
+✓ is your approval. Nothing goes past it without you.
 
 Say issue 37 asks for a filter for tasks that are due soon. The work gets a branch and a folder of its own, `docs/work/37-due-date-filter/`, and every stage but the build leaves one file there.
 
