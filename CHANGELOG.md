@@ -3,6 +3,12 @@
 What changes for people who use the plugin. The version is the one in `plugins/sdlc/.claude-plugin/plugin.json`; from 0.10.0 on, each has a
 [release](https://github.com/pozyx/ai-sdlc-plugin/releases). How to update: [README](README.md#update).
 
+## 0.13.0
+
+- `/sdlc:setup` asks how a merge reaches your users and writes the answer into the project's `CLAUDE.md`. **Run it again in a project that is already set up.**
+- After every merge, Claude says in one line what is still needed before users have the change. It releases and deploys nothing itself.
+- An urgent fix is finished when users have it, not at the merge. With release branches it starts from the branch users run, and a second PR brings it to the default branch.
+
 ## 0.12.1
 
 - A new front page for the README: quick start, one piece of work from start to finish, settings for several stacks, costs, what the guards don't notice, troubleshooting.

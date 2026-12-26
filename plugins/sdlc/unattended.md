@@ -9,7 +9,7 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
 - **The full way, always,** unless the person who started the run asked for the short way in the issue or comment: then follow "Small changes" in
   `${CLAUDE_PLUGIN_ROOT}/other-ways.md`, with the PR as the only gate. If the change isn't small after all, take the full way and say so in the PR.
   The short way has no `review.md` and no stage files: the PR's body takes the review's findings and the line `Merge approval: on GitHub, …` instead.
-- **Undoing, pausing or dropping** isn't done here: answer that it needs a session with the user, and stop.
+- **Undoing, pausing, dropping, or an urgent fix for a release branch** isn't done here: answer that it needs a session with the user, and stop.
 - **Too big for one PR:** a real doubt ("Unclear" below): propose the split in the comment, create no issues, and stop.
 - **Never write or imply an approval.** Nobody approves a stage here, and you never merge or approve a PR.
 
@@ -48,7 +48,8 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
 2. Open it yourself with `gh pr create --head <branch> --title "<title>" --reviewer <who started the run> --body-file <file>`,
    also if the run's prompt says to only link to
    a prefilled page. The body has "Closes #<n>", then in this order: assumptions, what wasn't checked (e.g. browser
-   steps) and how to check it, open or waived findings, what changes and how it was tested, links to the stage files.
+   steps) and how to check it, open or waived findings, what changes and how it was tested, links to the stage files, and
+   what is still needed after the merge before users have it (`## Releases` in the project's CLAUDE.md; if that is missing, say so).
 3. Don't wait for the checks. Finish with a short comment: the PR's link and what the user should look at first.
 
 Asked on a PR to change something: that is the build stage. First update the spec,

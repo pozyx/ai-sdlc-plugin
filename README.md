@@ -15,6 +15,7 @@ It suits one person or a small team who want Claude to do most of the work and s
 
 **Contents:** [What you need](#what-you-need) · [Install](#install) · [Quick start](#quick-start) · [One piece of work, start to finish](#one-piece-of-work-start-to-finish) ·
 [Not everything takes the full way](#not-everything-takes-the-full-way) · [Commands](#commands) · [Settings](#settings) · [Alone or in a team](#alone-or-in-a-team) ·
+[From the merge to your users](#from-the-merge-to-your-users) ·
 [Claude on GitHub](#claude-on-github) · [Several things at once](#several-things-at-once) · [What it costs](#what-it-costs) ·
 [What it runs, and what it can't stop](#what-it-runs-and-what-it-cant-stop) · [Update](#update) · [Remove](#remove) · [Make it your own](#make-it-your-own) ·
 [Troubleshooting](#troubleshooting)
@@ -133,7 +134,7 @@ Say it in your own words. For a small change, Claude suggests the short way by i
 | | What happens |
 |---|---|
 | **A small change,** such as a typo or a bug with a clear cause | Issue, test, fix, review, pull request, and **one approval** at the end. No files. You can always choose the full way |
-| **"This is urgent"** | Undo the change that broke it, or take the short way. The review, the checks and your approval stay; a test that is hard to write and the docs may follow, and an issue keeps track of them |
+| **"This is urgent"** | Undo the change that broke it, or take the short way. The review, the checks and your approval stay; a test that is hard to write and the docs may follow, and an issue keeps track of them. It is finished [when your users have it](#from-the-merge-to-your-users) |
 | **"Undo #12"** | A new pull request takes the change out again, and the issue is reopened. Data that was already changed gets a migration of its own; Claude says first what can't be brought back |
 | **"Pause this"** | Everything is committed and pushed, and the issue says where it stands. "Continue #12" picks it up |
 | **"Drop #12"** | You say why, the issue is closed, and the branch stays in case you change your mind |
@@ -207,6 +208,18 @@ the reviewers you named and stops. When they have approved, say "continue". Clau
 chat, by whoever does the work.
 
 GitHub never counts the author's own approval. So with 1 or more, someone else needs write access to the repository, or nothing can be merged.
+
+## From the merge to your users
+
+The plugin's work ends with the merge. **Releasing and deploying stay with your project's own tools,** and there is no command for it, on purpose.
+
+It does keep in mind that merged isn't the same as delivered. Setup asks how a merge reaches your users: by itself, with a version that someone releases, through release branches, or on
+fixed dates. The answer goes into your `CLAUDE.md`, under `## Releases`. Then:
+
+- **After every merge,** Claude says in one line what is still needed before users have the change.
+- **An urgent fix** isn't finished until they have it. Its issue stays open until you say so, or until Claude sees the release or the deployment on GitHub. Say "continue #12" to have it look.
+- **With release branches,** an urgent fix starts from the branch your users run, and a second pull request brings it to the default branch. Setup's rule on GitHub protects only
+  the default branch. On a release branch Claude still asks for the review and your approval, but GitHub doesn't enforce them.
 
 ## Claude on GitHub
 

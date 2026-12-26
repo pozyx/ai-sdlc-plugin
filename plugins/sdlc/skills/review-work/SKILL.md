@@ -142,4 +142,5 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
      from the main checkout when it comes from a local marketplace there. Say that this worktree
      can now be removed.
 
-After the merge, say what's left from the item (new issues, process-log lines) and that the work item is done.
+After the merge, say what's left from the item (new issues, process-log lines), in one line what is still needed before users have it ("After the merge" in
+the sdlc instructions), and that the work item is done.

@@ -28,13 +28,29 @@ stays until the plan decides about it.
 
 Something is broken for users now. Only the user calls a change urgent, never Claude.
 
+- **Where users are:** read `## Releases` in the project's CLAUDE.md. If it is missing, ask the user how a merge reaches users ("Releases" in `/sdlc:setup`, step 6),
+  and don't guess. The answer goes into CLAUDE.md with a later PR, not with the fix.
 - **Undo first:** if a recent change caused it, suggest undoing that one (below). It's usually faster and safer than a new fix.
 - Otherwise the short way. **Never skipped:** the PR, the code review, the checks, the approval for the merge.
 - **May follow after the merge:** a full issue text, a failing test that is hard to write, the product docs. Then:
-  - An issue lists what is still missing. If there is none, create a short one, at the latest right after the merge, so nothing is lost when the session ends.
-  - The first PR says "Refs #<n>", not "Closes #<n>": the issue stays open until the second PR, with what was missing, is merged.
+  - The issue lists what is still missing.
   - Without a failing test, the PR says how the fix was checked: what was broken before, and what works now.
   - The second PR comes right after the first, by the short way.
+- **Finished when users have it, not at the merge.** The issue stays open until then; if there is none, create a short one, at the latest right after the merge. So every PR of
+  the fix says "Refs #<n>", not "Closes #<n>". After the merge a comment on the issue says what is still needed, e.g. "Merged, not released yet".
+  - **A merge goes out by itself:** look at its deployment (`gh run list --commit <sha>`), and say so if it fails.
+  - **Otherwise** say what the user has to start: a release, or an extra one before the next fixed date.
+  - **Close the issue** when users have it and nothing is missing any more. Users have it when the user says so, or when GitHub shows it: a published release whose tag contains
+    the merge (`git fetch --tags`, `git tag --contains <sha>`), or its deployment that succeeded. Look right after the merge and on "continue #<n>"; don't wait for it.
+- **Release branches:** the fix starts from the branch users run, not from `<default>`.
+  1. Which one? If more than one is in use, ask; each gets a PR of its own. Branch: `git switch -c <n>-<slug> origin/<release branch>`; with several, the
+     version goes at the end of the name.
+  2. Tell the reviewer the base: "compare with `origin/<release branch>`". The PR: `gh pr create --base <release branch>`. The ruleset protects only `<default>`, and the checks there can be
+     older or missing: run the build and the tests yourself, and say in the PR which checks ran.
+  3. Right after its merge, a second PR carries the fix over to `<default>`, or the next release brings the bug back: branch `<n>-<slug>-carry` from an up-to-date `<default>`,
+     `git cherry-pick -x <the fix's commits>`, with review, checks and approval like any other. If `<default>` doesn't have the bug, say how you know in the issue instead.
+  4. The issue closes only when this is merged too.
+  - Undoing works the same: revert on the release branch, where the change can be another commit than on `<default>`, then on `<default>`.
 - **Too big for the short way:** the urgent PR only stops the damage. The proper fix goes the full way, with an issue of its own.
 
 ## Undoing a merged change
