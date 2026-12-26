@@ -213,8 +213,8 @@ GitHub never counts the author's own approval. So with 1 or more, someone else n
 
 The plugin's work ends with the merge. **Releasing and deploying stay with your project's own tools,** and there is no command for it, on purpose.
 
-It does keep in mind that merged isn't the same as delivered. Setup asks how a merge reaches your users: by itself, with a version that someone releases, through release branches, or on
-fixed dates. The answer goes into your `CLAUDE.md`, under `## Releases`. Then:
+It does keep in mind that merged isn't the same as delivered. Setup asks how a merge reaches your users: by itself, with a version that someone releases, through release branches, on
+fixed dates, or not at all yet. The answer goes into your `CLAUDE.md`, under `## Releases`. Then:
 
 - **After every merge,** Claude says in one line what is still needed before users have the change.
 - **An urgent fix** isn't finished until they have it. Its issue stays open until you say so, or until Claude sees the release or the deployment on GitHub. Say "continue #12" to have it look.
