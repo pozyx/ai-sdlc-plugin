@@ -50,8 +50,8 @@ taken, ask.
 ## Gates
 
 - On approval Claude writes the line itself: `Status: approved by <approver> on <date> (in chat)`, commits it with the
-  file, and goes on to the next stage only on "Approve and start …". `<approver>` is the first name of the person who approved (in a local session from
-  `git config user.name`), never a bot's name. The approver's responsibility for having read it is the same as with a
+  file, and goes on to the next stage only on "Approve and start …". `<approver>` is the name of the person who approved, never a bot's: in a local
+  session the one the session context gives (`git config sdlc.approver`, which `/sdlc:setup` asks for once; else the first name in git's user name), the same in every record. The approver's responsibility for having read it is the same as with a
   file edit. A re-approval writes the same line with the new date, never "re-approved" (the phase indicator reads it);
   what was re-checked, and for which commit, goes in the file's body (in `verify.md`, a row in its "Re-verification" section).
 - Where the gate is recorded: **where GitHub can record and enforce a gate, GitHub is the record; where it can't, an

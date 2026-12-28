@@ -153,7 +153,7 @@ does the opposite: the guards ask or block until it is fixed.
 
 | Hook | Event | What it does |
 |---|---|---|
-| `session_context.py` | SessionStart | Prints the instructions, the sealed paths and where the work stands (branch, PR, work item and its phase) |
+| `session_context.py` | SessionStart | Prints the instructions, the sealed paths, the name for the approval lines and where the work stands (branch, PR, work item and its phase) |
 | `unattended_context.py` | SessionStart | In an unattended run (`SDLC_UNATTENDED=1`) prints `unattended.md`; otherwise nothing |
 | `subagent_context.py` | SubagentStart | Subagents don't get the SessionStart text: gives every subagent the sealed paths, and the plugin's agents the project facts |
 | `protect_paths.py` | PreToolUse on the file tools | Denies sealed paths (reading too) and edits of installed plugin copies; asks before edits of workflows, the profile, `bin/` scripts, protected paths; denies a search from above a sealed path |

@@ -206,6 +206,10 @@ Merge into it:
 Add what is missing, under a `# sdlc plugin` comment: `docs/work/.plans/` (plan drafts), `.claude/worktrees/` (Claude
 Code's worktrees, not ignored on their own), `.claude/settings.local.json` (personal settings).
 
+**The approver's name** (personal, not in a file): every approval is recorded with a name. If `git config sdlc.approver` is empty, ask once: "Which name should your
+approvals carry?" Propose the first name from `git config user.name`, and say when that looks like a handle, and that the records are committed, so in a public repo everyone
+can read the name. Then `git config sdlc.approver "<name>"`: it holds for this clone and its worktrees, and each teammate sets their own.
+
 ## 6. `CLAUDE.md`
 
 The plugin's instructions bring the process. CLAUDE.md holds the project's own facts. If it's missing, offer a draft
@@ -335,6 +339,7 @@ Finish with a short list: what was written, what was skipped and why, and what t
 Read only: no writes, and no questions until the report is done (the `gh api` reads may still ask for permission:
 `gh api` is on the ask list). Report a table with one row per item: **ok**, **missing**, **drift** (differs from what
 setup would write) or **off** (a guard that doesn't run, and why), and what to do about it.
+- **Approver's name:** `git config sdlc.approver`; without it the first name in git's user name is used (say which).
 - **Tools:** `python3` (3.9 or newer), `claude` (2.1.295 or newer), `git`, `gh` and `gh auth status`; each profile command on the PATH; a browser tool
   when `app` is a web UI (**off** without one, it's optional).
 - **Profile:** valid JSON, only known keys (a misspelt key is ignored without a word), a test command (without one the
