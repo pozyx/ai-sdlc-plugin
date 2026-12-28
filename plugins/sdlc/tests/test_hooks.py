@@ -214,6 +214,7 @@ BASH = [
     ("S=$(mktemp -d); S=src/Generated; cp a.cs $S/", "ask"), ("S=/tmp/x; S=.github/workflows; cp ci.yml $S", "ask"),
     ("S=/tmp/x; S=.claude; cp x $S/sdlc.json", "ask"), ("S=.claude; cp x $S/sdlc.json; S=/tmp/x", "ask"), ("S=src; S=/tmp/x; echo a > ${S}/Generated/a.cs", "ask"),
     ("A=/tmp; A=src; B=x; B=Generated; touch $A/$B/a.cs", "ask"), ("S=/tmp/x; S=/tmp/y; cp x $S/sdlc.json", None),
+    ("P=~/.claude/plugins/cache/m/p; ls $P; P=/tmp/x; mkdir -p $P", "ask"),  # may be the installed copy: no reason to refuse
     ("S=$(mktemp -d src/Generated/XXXX); cp a $S/", "ask"), ("S=src/Generated; cp a.cs $S/", "ask"), ("cp a.cs $S/src/Generated/", "ask"),
     ("cp src/Generated/a.cs /tmp/x; echo x > $OUT", "ask"),
     # Verify throws its scratch checkout away, it doesn't undo the change in it.
@@ -1998,6 +1999,16 @@ def start_app_cases():
         os.remove(os.path.join(repo, "started"))
     for args in ([], ["3"], ["0"], ["1", "2"], ["echo x > started"], ["1; echo x > started"], ["--help"], ["01"]):
         yield start(*args).returncode == 2 and not os.path.exists(os.path.join(repo, "started")), f"      App   arguments {args}: nothing starts"
+    with socket.socket(socket.AF_INET6) as other:  # an app that listens on ::1 only, as some do for "localhost"
+        try:
+            other.bind(("::1", port))
+            other.listen()
+        except OSError:
+            other = None  # no IPv6 here
+        if other:
+            profile(start="echo x > started; sleep 5", ports=f"{port}-{port + 50}")
+            r = start("1")
+            yield r.returncode == 1 and "in use" in r.stderr and not os.path.exists(os.path.join(repo, "started")), "      App   an app on the port over IPv6 only: in use"
     profile(start="echo no such thing >&2; exit 3", ports=f"{port}-{port + 50}")
     r = start("1")
     yield r.returncode == 1 and "no such thing" in r.stdout + r.stderr, "      App   one that ends at once: its output"
@@ -2008,7 +2019,7 @@ def start_app_cases():
     flow = _text(os.path.join(PLUGIN, "templates", "github", "claude.yml"))
     rules = re.findall(r"Bash\(([^)]*start_app[^)]*)\)", flow)
     place = "${{ runner.temp }}/sdlc/start_app.py"
-    yield rules == [f"python3 {place} 1", f"python3 {place} 2"], "      App   the workflow allows two exact commands, as python3 ..., which the action denies on a stranger's PR"
+    yield rules == [f"python3 {place} 1", f"python3 {place} 2"], "      App   the workflow allows two exact commands, as python3 ..., not under a name of its own"
     step = flow.partition("Get what starts the app")[2].partition("- name:")[0]
     yield 'git show "refs/remotes/origin/$DEFAULT_BRANCH:.claude/sdlc.json"' in step and "github.event.repository.default_branch" in step \
         and flow.index("Get what starts the app") < flow.index("anthropics/claude-code-action"), "      App   the profile comes from the default branch, before Claude starts"
