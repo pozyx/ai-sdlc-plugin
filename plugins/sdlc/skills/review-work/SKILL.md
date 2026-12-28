@@ -39,7 +39,8 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
         (`git log --first-parent --no-merges --name-only --format= <sha>..HEAD`): the fresh review in step 3 (1).
      4. Code or tests changed since the last commit verified: the verify in step 3 (2).
      5. There's no PR: step 4.
-     6. The branch has commits the PR doesn't: push, then step 5.
+     6. The branch has commits the PR doesn't: solo, with `review.md` finished (step 6) and only review-free paths in
+        those commits, leave them unpushed and do step 7. Otherwise push, then step 5.
      7. Solo: step 5. An approval line already in `review.md` doesn't count any more: an approval holds only in the
         conversation it was given in, so step 7 asks again before the merge.
      8. Team: without the `Merge approval: on GitHub` line, step 5. With it: step 8 if reviewers are requested or a
@@ -78,27 +79,29 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
      suggestions it still makes as waived; the user can pick one after all. A real problem is fixed and reviewed again
      as usual. Without this the rounds don't end: a fresh reviewer nearly always finds one more thing to suggest.
    - A new issue for something out of scope: draft it and create it (`gh issue create`, a fitting label), then link it.
-4. **Open the PR** when the triage is done. Push the branch, then `gh pr create` against `<default>` with "Closes #<n>"
-   and a body like earlier work-item PRs (`gh pr view <recent n>`): what changes, how it was checked (link `verify.md` on
+4. **Open the PR** when the triage is done. Push the branch first and write the PR's text to a file outside the repo. Then run
+   `gh pr create --base <default> --title "…" --body-file <file>` as a command of its own: the hook refuses it combined with
+   the push or with writing the text. The text has "Closes #<n>" and is like earlier work-item PRs (`gh pr view <recent n>`): what changes, how it was checked (link `verify.md` on
    the branch), what the reviewer should know (evidence only the browser has, waived findings). If the hook denies it,
    do what its reason says; never work around it. Then, if the app offers it, bind the PR to the session (`get_status`,
-   `bind_pr`) and ask the Auto-fix question ("PRs" in the sdlc instructions).
+   `bind_pr`) and ask the Auto-fix question if "PRs" in the sdlc instructions says so for this PR.
 5. **Wait for the checks** with one background `sdlc-pr-status <n>` ("PRs" in the sdlc instructions), also with
    Auto-fix on. Red: report the failure with its log and stop; a fix goes back to step 3. Green: read the comments
    and reviews it shows. A review check that skipped itself because the PR changes the review workflow's own file is not a
    review (the action only runs when that file is identical to the default branch's): say so in `review.md`.
-6. **Finish `review.md`** (already finished and pushed: only the wait below): the PR's link, every finding so far, the
+6. **Finish `review.md`** (already finished, and in team mode pushed: only what follows below): the PR's link, every finding so far, the
    PR's reviews and comments, the checks with their commit and time, and notes (lessons from this item; a process idea
    also gets a line in `docs/process-log.md`). Team mode: it also gets the line `Merge approval: on GitHub, <n> required, requested from
    <reviewers> on <date>` under the PR line now, because nothing can be pushed after the approval. The reviewers are the
    profile's `github.reviewers` without the PR's author, or the ones the user named for this PR; if that leaves nobody,
-   ask who to request. Commit and push it to the PR branch.
-
-   Then wait for the checks on that push as in step 5, before step 7: the automated review may run on every push, and
-   whoever approves the merge should know its result. A new finding goes back to step 3. After a fix, come back here;
-   with nothing new, or only waived or rejected findings, go on without another push.
+   ask who to request. Commit it.
+   - **Solo:** don't push it. It goes to the PR together with the approval line (step 8), because every push can start
+     another automated review. The checks on the PR's last commit passed in step 5, so go on to step 7.
+   - **Team:** push it, then wait for the checks on that push as in step 5, before step 7: the automated review may run
+     on every push, and whoever approves the merge should know its result. A new finding goes back to step 3. After a
+     fix, come back here; with nothing new, or only waived or rejected findings, go on without another push.
 7. **Ask for the merge approval.**
-   - **Solo:** with a link to the PR and to `review.md`: "PR #<n> is ready. Approve for merge?" Say plainly what was
+   - **Solo:** with a link to the PR and to the local `review.md` (the PR doesn't have the finished one yet): "PR #<n> is ready. Approve for merge?" Say plainly what was
      waived. Offer **Approve for merge** and **Change something**, then stop. Only "approve for merge" in the user's
      own message counts (`${CLAUDE_PLUGIN_ROOT}/rules/work-items.md`).
    - **Team:** request the reviewers from step 6: `gh pr edit <n> --add-reviewer <login>,<org/team>`. Say who was
@@ -107,7 +110,7 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
 8. **Merge.**
    - **Solo, on approval:** write `Approved for merge by <approver> on <date> (in chat)` under the PR line in
      `review.md` (already there from an earlier approval, and nothing else to push: leave it, and merge once the checks
-     on the PR's last commit have passed), commit, push, and wait for the checks on that commit as in step 5. No new finding: merge it, pinned to
+     on the PR's last commit have passed), commit, push (this also takes the finished `review.md` along), and wait for the checks on that commit as in step 5. No new finding: merge it, pinned to
      that commit. A new finding: don't merge yet, triage it as in step 3.
      - Waived or rejected: answer it in its thread, then ask for the approval again (step 7), saying what was waived.
        On approval merge this same commit; the line is already there, so there's nothing to push.
