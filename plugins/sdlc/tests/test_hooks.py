@@ -1696,6 +1696,7 @@ def protected_name_cases():
         (root, "echo '" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "' > $OUT", None),  # in time
         (root, "(cd src && ls); touch lib/x", None), (root, "(cd lib && ls); rm src/a", "ask"), (root, "(cd src; rm a)", "ask"),
         (root, "sed -i 's/x/" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "/' lib/a", None),  # in time
+        (root, "sed -i 's/" + "\\\\s" * 3000 + "/x/' lib/a", None),  # in time
         (root, "echo '" + " ".join(['{"a":1,"b":{"c":2,"d":3}}'] * 2000) + "' > $OUT", None),
         (root, "python3 -c 'run(\"ls > src/a\")'", "ask"), (root, "cd $D/src && rm a", "ask"),
         (root, "find . -path '*/src/*' -delete", "ask"), (root, "find . -name a -path './src/*' -exec rm {} +", "ask"),

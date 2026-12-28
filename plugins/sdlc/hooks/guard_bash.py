@@ -18,6 +18,7 @@ Known holes for sealed paths:
   - an absolute wildcard as the search folder (`grep -r x /*`, `/ho*`): it is judged from the session's folder;
   - a search folder with `[[:lower:]]*`, or a quoted one with real brackets (`'app/[id]'`): not seen as reaching what is in it;
   - a depth limit together with a wildcard folder (`find d* -maxdepth 1`): the depth counts from the folder before it.
+Known hole for protected paths: what the `w` in a script file (`sed -f`) writes.
 Known hole for lost work: `git checkout <file>` without `--` looks like a branch name.
 Needless question: `find` with an -exec that only tests, before a -prune (`-path x -exec test -d {} \\; -prune`).
 It answers with JSON on stdout, like protect_paths. A profile it can't read makes every command ask.
@@ -30,6 +31,7 @@ import os
 import posixpath
 import re
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sdlc_config as cfg  # noqa: E402
@@ -223,6 +225,8 @@ REDIRECT = re.compile(r"(?:\d|&)?>>?\|?\s*(?!&)(['\"]?)([^\s;&|<>()'\"]+)\1")
 HARMLESS_TARGETS = {"/dev/null", "/dev/stdout", "/dev/stderr"}
 # Commands that change the files they name (cp and install only change the last one, unless -t says otherwise).
 WRITERS = {"tee", "mv", "rm", "truncate", "chmod", "ln", "touch", "mkdir", "rmdir"}
+# Commands that only read what they copy: of their arguments the target is all that counts.
+COPIERS = {"cp", "install", "rsync"}
 # Commands that run the command after them: `sudo rm x` is `rm x`. Value = options that take an argument.
 WRAPPERS = {"sudo": {"u", "g"}, "doas": {"u"}, "env": {"u"}, "nohup": set(), "time": set(), "command": set(),
             "builtin": set(), "nice": {"n"}, "stdbuf": {"i", "o", "e"}, "setsid": set(),
@@ -415,15 +419,112 @@ def here_filled(command: str, cwd: str | None) -> str:
     return HERE.sub(fill, command)
 
 
-def writes_to(command: str, targets: list[str], cwd: str | None = None, root: str = "") -> str | None:
-    """"yes" when the command writes to a path containing one of the names, "maybe" when it names one and writes to a
-    place that can't be told (an unknown variable), else None: reading them is fine.
+# $(mktemp ...) with flags only, with a name after -t, or with a full path: something new in the temp folder, or at that path.
+MKTEMP = re.compile(r"(?:\$\(|`)\s*mktemp(?:\s+(?:-[dqu]+|--directory|--quiet|--tmpdir|-[dqu]*t\s+[\w.-]+))*(?:\s+(/[\w./-]+))?\s*[)`]")
+
+
+def temp_filled(command: str) -> str:
+    """The command with a path in the temp folder in the place of each $(mktemp ...)."""
+    folder = tempfile.gettempdir().replace(os.sep, "/")
+    return command if re.search(r"\s", folder) else MKTEMP.sub(lambda m: m.group(1) or f"{folder}/mktemp", command)
+
+
+def copy_targets(cmd: str, args: list[str]) -> list[str]:
+    return (target_folders(args) if cmd != "rsync" else []) or args[-1:]  # rsync's -t is something else
+
+
+def without_sources(tokens: list[str]) -> list[str]:
+    """The words of a copy without what it copies; those of any other command as they are."""
+    rest = [t for t in unwrap(tokens) if t != "$XARGS"]
+    if not rest or program(rest) not in COPIERS:
+        return tokens
+    return tokens[:len(tokens) - len(rest)] + copy_targets(program(rest), rest[1:])
+
+
+def sed_w_files(script: str) -> list[str]:
+    """The files that `w` names in a sed script: `/a/w file` and `s/a/b/w file`. Reads it once, from left to right."""
+    found, i = [], 0
+
+    def after(delimiter: str, i: int) -> int:
+        """The place behind the next delimiter that no backslash stands before."""
+        while i < len(script) and script[i] != delimiter:
+            i += 2 if script[i] == "\\" else 1
+        return i + 1
+
+    def line_end(i: int) -> int:
+        end = script.find("\n", i)
+        return len(script) if end < 0 else end
+
+    while i < len(script):
+        c = script[i]
+        i += 1
+        if c == "/":  # an address, also `\\,a,`
+            i = after("/", i)
+        elif c == "\\":
+            i = after(script[i:i + 1], i + 1)
+        elif c in "sy":
+            delimiter = script[i:i + 1]
+            i = after(delimiter, after(delimiter, i + 1))
+            while script[i:i + 1] and script[i] in "0123456789gpiIeMm":
+                i += 1
+            if script[i:i + 1] == "w":
+                found.append(script[i + 1:line_end(i)].strip())
+                i = line_end(i)
+        elif c in "wW":
+            found.append(script[i:line_end(i)].strip())
+            i = line_end(i)
+        elif c in "aicrR#":  # text or a file it reads, to the end of the line
+            i = line_end(i)
+        elif c in "btT:":  # a label
+            while script[i:i + 1] not in ("", "\n", ";", "}"):
+                i += 1
+    return found
+
+
+def sed_writes(args: list[str]) -> list[str]:
+    """The files a sed command writes: those it edits with -i, and those the `w` in its script names. Everything else in the
+    script is text, not a path."""
+    scripts, files, in_place, script_given, i = [], [], False, False, 0
+    while i < len(args):
+        a, following = args[i], "".join(args[i + 1:i + 2])
+        i += 1
+        short = re.match(r"-([nrsuzE]*)([efli])(.*)", a, re.S)
+        if a == "--":
+            files += args[i:]
+            break
+        if a.startswith("--"):
+            name, given, text = a[2:].partition("=")
+            if name in ("expression", "file", "line-length") and not given:
+                text, i = following, i + 1
+            in_place |= name == "in-place"
+            script_given |= name in ("expression", "file")
+            scripts += [text] if name == "expression" else []
+        elif short and short.group(2) == "i":
+            in_place = True
+            if not short.group(3) and i < len(args) and re.fullmatch(r"(\.\w+)?", following):
+                i += 1  # on a Mac the suffix is a word of its own: -i ''
+        elif short:
+            letter, text = short.group(2), short.group(3)
+            if not text:
+                text, i = following, i + 1
+            script_given |= letter in "ef"
+            scripts += [text] if letter == "e" else []
+        elif not a.startswith("-") or a == "-":
+            files.append(a)
+    if not script_given:
+        scripts, files = files[:1], files[1:]
+    return (files if in_place else []) + [file for text in scripts for file in sed_w_files(text) if file]
+
+
+def writes_to(command: str, targets: list[str], cwd: str | None = None, root: str = "") -> tuple[str, str] | None:
+    """("yes", the path) when the command writes to a path containing one of the names, ("maybe", "<what it names>, and writes
+    to <where>") when it names one and writes to a place that can't be told (an unknown variable), else None: reading is fine.
     With root, the names are paths in the project's checkouts (that one, the main one or a worktree): only the same path
     there counts, not the name anywhere."""
     def named(text: str) -> bool:
         return any(names(text, n) for n in targets)
 
-    command = here_filled(command, cwd)
+    command = temp_filled(here_filled(command, cwd))
     if root and not re.search(r"\s", root):
         command = TOP.sub(lambda _: root, command)
     # A second reading with each $(...) as an unknown variable: the first one takes what is in it as a command of its own,
@@ -444,37 +545,46 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         places = [(path, root), (real, worktree.checkout_of(folder, root))]
         return any(cfg.matches(os.path.relpath(p, top).replace(os.sep, "/"), targets) for p, top in places)
 
-    def named_somewhere() -> bool:
-        if not root:
-            return named(command) or any(named(d + "/") for d in dirs)
+    def named_somewhere(copy: bool) -> str | None:
+        """What the command names of these paths. For the target of a copy, what the command copies is left out."""
+        if not root and not copy and named(command):
+            return next((w for w in re.split(r"[\s'\";|&()<>=]+", command) if named(w)), targets[0])
         # segments() too: it still has the assignments. A value can be a list of paths.
-        words = {part for tokens in [t for text in texts for t in expand(text) + segments(text) if t not in (OPEN, CLOSE)] for w in tokens
-                 for part in resolve(re.sub(r"^[\w-]+\+?=", "", w), known).split() for part in places_in(part)}
-        return any(protects(d) for d in dirs) or any(
-            named(w.replace(root, "")) if "$" in w or "`" in w else any(protects(os.path.join(d, os.path.expanduser(w))) for d in dirs or [root])
-            for w in words)
+        words = list(dict.fromkeys(
+            part for text in texts for tokens in expand(text) + segments(text) if tokens not in (OPEN, CLOSE)
+            for w in (without_sources(tokens) if copy else tokens)
+            for part in resolve(re.sub(r"^[\w-]+\+?=", "", w), known).split() for part in places_in(part)))
+        if not root:
+            return next((w for w in [f"{d}/" for d in dirs] + words if named(w)), None)
+        return next((d for d in dirs if protects(d)), None) or next(
+            (w for w in words if (named(w.replace(root, "")) if "$" in w or "`" in w else
+                                  any(protects(os.path.join(d, os.path.expanduser(w))) for d in dirs or [root]))), None)
 
-    found = set()
+    found: dict[str, str] = {}
 
-    def look(target: str, dirs: list[str]) -> None:
+    def shown(target: str, dirs: list[str]) -> str:
+        """The path for the message: from the session's folder when it is in there."""
+        full = posixpath.normpath(target if target.startswith(("/", "~")) or not dirs else f"{dirs[-1]}/{target}")
+        return full[len(cwd) + 1:] if cwd and full.startswith(cwd + "/") else full
+
+    def look(target: str, dirs: list[str], copy: bool = False) -> None:
         written = re.sub(r"^(-t(?=.)|--target-directory=)", "", target)
         target = resolve(written, known)
         # A variable with a list of paths, or {a,b}.
         for part in [p for t in (target.split() if target != written else [target]) for p in places_in(t)] if root else [target]:
-            judge(part, dirs)
+            judge(part, dirs, copy)
 
-    def judge(target: str, dirs: list[str]) -> None:
+    def judge(target: str, dirs: list[str], copy: bool) -> None:
         if "$" in target or "`" in target:
             if named(target):
-                found.add("yes")
-            elif named_somewhere():
-                found.add("maybe")
-        elif root:
-            if any(protects(os.path.join(d, os.path.expanduser(target))) for d in dirs or [root]):
-                found.add("yes")
-        elif named(target) or (not target.startswith(("/", "~"))
-                               and any(named(posixpath.normpath(f"{d}/{target}")) for d in dirs)):
-            found.add("yes")
+                found.setdefault("yes", target)
+            elif "maybe" not in found:
+                name = named_somewhere(copy)
+                if name:
+                    found["maybe"] = f"{name}, and writes to {target}"
+        elif (any(protects(os.path.join(d, os.path.expanduser(target))) for d in dirs or [root]) if root else
+              named(target) or (not target.startswith(("/", "~")) and any(named(posixpath.normpath(f"{d}/{target}")) for d in dirs))):
+            found.setdefault("yes", shown(target, dirs))
 
     seen = {tokens[1] for parsed in passes for tokens in parsed if tokens[0] == REDIRECTED} | HARMLESS_TARGETS
     for _, target in [found for text in texts for found in REDIRECT.findall(text)]:
@@ -485,10 +595,12 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         if cmd == "git":
             args = git_args(args)
             cmd, args = (f"git {args[0]}", args[1:]) if args else ("git", [])
-        if cmd in WRITERS or (cmd == "sed" and any(a.startswith("-i") or a.startswith("--in-place") for a in args)):
+        if cmd in WRITERS:
             named_args = args
-        elif cmd in ("cp", "install", "rsync") and args:
-            named_args = (target_folders(args) if cmd != "rsync" else []) or args[-1:]  # rsync's -t is something else
+        elif cmd == "sed":
+            named_args = sed_writes(args)
+        elif cmd in COPIERS and args:
+            named_args = copy_targets(cmd, args)
         elif cmd == REDIRECTED and args[0] not in HARMLESS_TARGETS and not args[0].isdigit():  # 2>&1 is no file
             named_args = args
         elif cmd == "find" and "-delete" in args:
@@ -499,8 +611,8 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
             continue
         so_far = folders(parsed[:i], cwd, known)  # a later cd doesn't count, nor one in parentheses that are closed
         for a in named_args:
-            look(a, so_far)
-    return "yes" if "yes" in found else "maybe" if found else None
+            look(a, so_far, cmd in COPIERS)
+    return next(((sure, found[sure]) for sure in ("yes", "maybe") if sure in found), None)
 
 
 def target_folders(args: list[str]) -> list[str]:
@@ -639,21 +751,25 @@ def check(command: str, sealed: list[str] | None = None, protected: list[str] | 
             return DENY, (f"this would run into {path}, which is sealed (sealedPaths in {cfg.PROFILE}). Name the folders "
                           "or files to look at instead, without that one and without a wildcard that takes it in.")
     into_copy = writes_to(command, installed_copy_names(), cwd)
-    if into_copy == "yes":
-        return DENY, ("This writes into an installed copy of a plugin, which its next update replaces. Change the "
-                      "plugin's source instead.")
+    if into_copy and into_copy[0] == "yes":
+        return DENY, (f"This writes to {into_copy[1]}, in an installed copy of a plugin, which its next update replaces. Change "
+                      "the plugin's source instead.")
     hits = [hit for hit in map(check_segment, expand(command)) if hit]
     denied = [hit for hit in hits if hit[0] == DENY]
     if denied:  # before anything that only asks: a yes to the question would let the rest run too
         return denied[0]
     if into_copy:
-        return ASK, ("This names an installed copy of a plugin and writes to a place the guard can't tell (a variable). "
-                     "Reading the copy is fine; a write into it is lost at the next update.")
-    if writes_to(command, ALWAYS_PROTECTED + own_bin_names(), cwd) or (
-            protected and writes_to(command, protected, cwd or root, root)):
-        return ASK, ("Shell write to a protected path: workflow files run with repo secrets on GitHub, the project "
-                     f"profile ({cfg.PROFILE}) sets these guards, the plugin's bin/ scripts run without a permission "
-                     "prompt, and the profile's protectedPaths are the project's own.")
+        return ASK, (f"This names an installed copy of a plugin, {into_copy[1]}: a place the guard can't tell. Reading the copy "
+                     "is fine; a write into it is lost at the next update.")
+    always = writes_to(command, ALWAYS_PROTECTED + own_bin_names(), cwd)
+    own = writes_to(command, protected, cwd or root, root) if protected else None
+    if always or own:
+        hit = always if always and (always[0] == "yes" or not own or own[0] != "yes") else own
+        why = ("Workflow files run with repo secrets on GitHub, the project profile sets these guards, and the plugin's bin/ "
+               "scripts run without a permission prompt." if hit is always else f"It is in the protectedPaths of {cfg.PROFILE}.")
+        what = (f"Shell write to a protected path: {hit[1]}." if hit[0] == "yes" else
+                f"This names a protected path, {hit[1]}: a place the guard can't tell.")
+        return ASK, f"{what} {why}"
     return hits[0] if hits else None
 
 
