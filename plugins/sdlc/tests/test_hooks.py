@@ -763,8 +763,18 @@ def stop_cases():
     got = stop()
     yield bool(got) and got["decision"] == "block" and got["reason"].split("\n\n", 1)[-1] == "FAIL: one", \
         "block Stop  red: blocked with the failure lines only"
+    before = count()
     got = stop(active=True)
-    yield bool(got) and "still failing" in got["reason"], "block Stop  still red after a block: blocked again"
+    yield bool(got) and "decision" not in got and "still red" in got["systemMessage"] and count() == before + 1, \
+        "      Stop  the same code red again: run once more, then the turn ends with a warning"
+    got = stop()
+    yield bool(got) and "decision" not in got and "still red" in got["systemMessage"] and count() == before + 1, \
+        "      Stop  ...in later turns the warning, without another run"
+    write(repo, "src/a.cs", "c")
+    got = stop(active=True)
+    yield bool(got) and got.get("decision") == "block" and count() == before + 2, "block Stop  the code changed and is still red: blocked again"
+    write(repo, "src/a.cs", "b")
+    yield (stop() or {}).get("decision") == "block", "block Stop  code that was red before, after other code: blocked again"
     write(BASE, "exit-code", "0")
     yield stop() is None, "      Stop  fixed: may stop"
     everything = make_repo("stop-all", {"commands": {"test": test}})
@@ -811,7 +821,9 @@ def own_change_cases():
     shell("reader", "r2", ("docs/y.md", "y"))
     yield not held("reader"), "      Own   ...nor after a docs edit and commands that change no code"
     edit("editor", "src/a.cs")
-    yield held("editor") and held("editor"), "block Own   edited code: held, also at the next stop"
+    yield held("editor") and not held("editor"), "block Own   edited code: held once, then a warning for the same code"
+    edit("second", "src/a.cs")
+    yield held("second"), "block Own   ...another session that changed code is held for itself"
     yield not held("reader"), "      Own   ...the session beside it still isn't"
     edit("tests", "tests/new.cs", tool="Write", agent_id="a1", agent_type="sdlc:test-writer")
     yield held("tests"), "block Own   a subagent's edit counts for its session"
@@ -847,6 +859,26 @@ def own_change_cases():
     write(repo, "src/a.cs", "changed by someone else")
     yield not held("editor"), "      Own   its changes passed, then another session's turn red: not held"
     yield held("sheller"), "block Own   changes that haven't passed yet still hold their session"
+
+
+def question_cases():
+    """one_question.py: a question box holds one question."""
+    one = {"question": "Fix or waive finding 1?", "header": "Finding 1", "options": [{"label": "Fix"}, {"label": "Waive"}]}
+    for root, questions, want in [(REPO, [one], None), (REPO, [one, one], "deny"), (REPO, [one] * 4, "deny"), (REPO, [], None),
+                                  (REPO, "odd", None), (BARE, [one, one], None), (BROKEN, [one, one], "deny")]:
+        r = run("one_question.py", {"cwd": root, "tool_name": "AskUserQuestion", "tool_input": {"questions": questions}}, root)
+        got = decision(r.stdout)
+        yield got == want and not r.returncode, f"{str(got):5} Ask   {len(questions)} question(s) ({os.path.basename(root)})"
+    r = run("one_question.py", "not json", REPO)
+    yield not r.returncode and not r.stdout, "      Ask   input it can't read: goes on"
+
+
+def other_repo_cases():
+    """The gate can't check a PR in another repository: every way to ask for one gets the same advice, one that works."""
+    root, other = make_repo("gate-here", {}), make_repo("gate-there", {})
+    for cmd in ("gh pr create --repo a/b --title x", "gh pr create -R a/b", "GH_REPO=a/b gh pr create", f"cd {other} && gh pr create --title x"):
+        out = run("review_gate.py", {"cwd": root, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout
+        yield decision(out) == "deny" and "session started in that repository's folder" in out, f"deny  Gate  says what works: {cmd.replace(BASE, '')}"
 
 
 def format_cases():
@@ -1602,6 +1634,8 @@ def slow_stop_cases():
                             "tool_input": {"file_path": "a.py"}}, bare, env)
     got = stop(bare, sid="ng", **env)
     yield got not in (None, "crash") and got["decision"] == "block", "block Stop  no git, code edited: the tests run"
+    got = stop(bare, active=True, sid="ng", **env)
+    yield got not in (None, "crash") and "decision" not in got and "still red" in got["systemMessage"], "      Stop  no git, red again: a warning"
     out = run("session_context.py", {"cwd": bare, "source": "startup"}, bare, env).stdout
     yield "Not a git repository" in out, "      Start no git: says so"
 
@@ -1849,7 +1883,7 @@ def package_cases():
             for h in group["hooks"]:
                 script = re.fullmatch(r'sh "\$\{CLAUDE_PLUGIN_ROOT\}/hooks/run\.sh" (\w+\.py)', h["command"]).group(1)
                 yield os.path.isfile(os.path.join(HOOKS, script)), f"      Pkg   {event}: {script} exists"
-                guard = event == "PreToolUse" and script not in ("code_changes.py", "phase_title.py")
+                guard = event == "PreToolUse" and script not in ("code_changes.py", "phase_title.py", "one_question.py")
                 yield (h.get("onFailure") == "block") == guard, f"      Pkg   {event}: {script} {'blocks' if guard else 'goes on'} when it fails"
     titled = {(e, g.get("matcher", "")) for e, gs in hooks.items() for g in gs for h in g["hooks"]
               if "phase_title.py" in h["command"]}
@@ -1860,6 +1894,8 @@ def package_cases():
     yield noticed == {("PreToolUse", "Bash"), ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit|Bash"),
                       ("PostToolUseFailure", "Bash")}, \
         "      Pkg   code_changes runs around shell commands and after edits"
+    asked = [h["command"] for g in hooks["PreToolUse"] if g["matcher"] == "AskUserQuestion" for h in g["hooks"]]
+    yield len(asked) == 1 and "one_question.py" in asked[0], "      Pkg   one_question runs on question boxes"
     start = " ".join(h["command"] for group in hooks["SessionStart"] for h in group["hooks"])
     yield "session_context.py" in start and "unattended_context.py" in start, "      Pkg   both SessionStart hooks are wired"
     yield hooks["SubagentStop"][0]["matcher"] == f"^{REVIEWER}$", "      Pkg   review_record matches the plugin's reviewer"
@@ -1909,7 +1945,7 @@ def package_cases():
 
 GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
-    [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
+    [question_cases, other_repo_cases], [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
     [started_phase_cases, reopened_verify_cases], [intent_start_cases, small_change_cases, same_label_cases], [team_phase_cases], [runner_cases],
     [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases], [several_projects_cases],
 ]
