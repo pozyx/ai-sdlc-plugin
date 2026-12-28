@@ -39,8 +39,8 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
         (`git log --first-parent --no-merges --name-only --format= <sha>..HEAD`): the fresh review in step 3 (1).
      4. Code or tests changed since the last commit verified: the verify in step 3 (2).
      5. There's no PR: step 4.
-     6. The branch has commits the PR doesn't: solo, with `review.md` finished (step 6) and only review-free paths in
-        those commits, leave them unpushed and do step 7. Otherwise push, then step 5.
+     6. The branch has commits the PR doesn't: push, then step 5. Not in solo mode when they change only `review.md` and
+        `docs/process-log.md`: leave them unpushed, they go along with the approval line (step 8), and do step 5.
      7. Solo: step 5. An approval line already in `review.md` doesn't count any more: an approval holds only in the
         conversation it was given in, so step 7 asks again before the merge.
      8. Team: without the `Merge approval: on GitHub` line, step 5. With it: step 8 if reviewers are requested or a

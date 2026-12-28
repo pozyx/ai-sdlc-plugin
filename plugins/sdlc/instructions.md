@@ -68,6 +68,8 @@ branch: a local link would open nothing.
 
 ## PRs
 
+Open a PR after the push, with `gh pr create … --body-file <file>` as a command of its own: the review gate refuses it combined with others.
+
 After opening a PR in the desktop app that will stay open for a while or that others review, ask once: "Turn on Auto-fix for this PR?" (it wakes you on failed checks and
 comments, and you push clear fixes unasked), and recommend yes. Don't ask when the user already answered for all the PRs of this task. On a yes, switch it on with the
 app's tool, or say where: the PR's **⋯** menu in the Changes card. For any other PR, e.g. one the user merges themselves soon after, leave it off without asking.
