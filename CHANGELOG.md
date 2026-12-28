@@ -3,6 +3,12 @@
 What changes for people who use the plugin. The version is the one in `plugins/sdlc/.claude-plugin/plugin.json`; from 0.10.0 on, each has a
 [release](https://github.com/pozyx/ai-sdlc-plugin/releases). How to update: [README](README.md#update).
 
+## 0.15.1
+
+- `/sdlc:setup` asks once before it changes a workflow. Before, preparing the draft could ask too, although nothing in the project was touched.
+- `review.md` from a run by `@claude` says where the build and the tests ran, not only that the reviewer didn't run them. For this, the `@claude` workflow has to run the new release: **run
+  `/sdlc:setup` again** if you use it.
+
 ## 0.15.0
 
 **Run `/sdlc:setup` again in a project that is already set up.** It asks for the name on your approvals, replaces a permission rule that asked too often, allows Claude to start a review check
