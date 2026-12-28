@@ -37,7 +37,8 @@ The project's commands, folders and how to start the app come from its profile `
    tests that check it, by name, in the test code, not just in the plan. Mark what only the running app can show. An AC
    with no test and no browser step is a finding; don't fill the gap with a weaker check and call it covered.
    If an AC rests on a single test that has never been seen failing, you may break the behaviour once in a scratch copy and
-   check that the test fails, then throw the copy away. Say so in the notes.
+   check that the test fails. Never undo the change there (`git checkout -- .` asks first, as it should in the user's project): throw the whole copy away, a worktree with
+   `git worktree remove --force <its path in the scratchpad>`. Say so in the notes.
 4. **Smoke-test the running app** the way a user would use it: in a real browser for a web UI.
    - **A second instance on throwaway data**, never the user's own instance or data: start it with the profile's
      `app.start`, `{port}` set to a free port in `app.ports` (parallel sessions each take their own), and `app.env` with
@@ -54,8 +55,8 @@ The project's commands, folders and how to start the app come from its profile `
    - **Control:** a Pass only counts if the step could have failed. For a **bug**, always run the steps that show the bug on the
      code before the fix as well, where they must fail: `git worktree add <scratchpad>/control $(git merge-base origin/<default> HEAD)`,
      started on the next port with its own throwaway data. For a fix inside a feature that no test shows (e.g. a rendering
-     fix), the control is the same commit with only that fix left out. Remove the control worktree (`git worktree remove`)
-     when done. If a control step passes too, the step proves nothing: it's a finding.
+     fix), the control is the same commit with only that fix left out. Throw the control worktree away
+     when done, changes in it included: `git worktree remove --force <scratchpad>/control`. If a control step passes too, the step proves nothing: it's a finding.
    - Browser tools not available: say so and ask what to do. Never write Pass for a step that didn't run.
    - Save a screenshot of the main result as `smoke-test.png` next to `verify.md`. Stop all app instances you started when done.
 5. **Handle what failed.** Don't fix it yourself. List it, say what you suggest (fix, or waive with a reason),

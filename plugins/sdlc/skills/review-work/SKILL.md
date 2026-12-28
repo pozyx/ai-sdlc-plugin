@@ -49,7 +49,8 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
    Fresh each time, never resumed. When it reports, check every finding against the code yourself and read what it says it did *not*
    check. If it skipped changed files (other than generated ones and images), send it back to finish before going on.
    Then save `review.md` next to `verify.md`, from [template.md](template.md), also when there are no findings: "PR: not
-   opened yet", the commit it reviewed in the `Reviewed:` line, and its findings. Commit it.
+   opened yet", the commit it reviewed in the `Reviewed:` line, and its findings. Commit it. The reviewer only reads: when its report says that it ran neither the build
+   nor the tests, write where they did run: "Build and tests: verify (`<sha>`) and the PR's CI". Never write it so that it sounds as if nobody had.
 3. **Triage with the user.** Show the findings in a table: what, a concrete failure, your suggestion (fix, waive with a reason,
    reject as wrong, or a new issue). Then ask for the decisions one finding at a time ("Questions" in the sdlc
    instructions); don't fix anything first.
