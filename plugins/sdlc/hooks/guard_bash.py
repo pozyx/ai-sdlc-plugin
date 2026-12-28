@@ -26,6 +26,7 @@ It answers with JSON on stdout, like protect_paths. A profile it can't read make
 from __future__ import annotations
 
 import fnmatch
+import itertools
 import json
 import os
 import posixpath
@@ -347,8 +348,9 @@ def git_args(args: list[str]) -> list[str]:
     return args[i:]
 
 
-def variables(command: str) -> dict[str, str]:
-    """The shell variables whose value the command itself makes plain (`S=/tmp/x; ...`), and $HOME and $TMPDIR."""
+def variables(command: str, every: dict[str, list[str]] | None = None) -> dict[str, str]:
+    """The shell variables whose value the command itself makes plain (`S=/tmp/x; ...`), and $HOME and $TMPDIR. every gets
+    all values that the command gives each one, for those set twice."""
     found: dict[str, str | None] = {k: os.environ[k] for k in ("HOME", "TMPDIR") if os.environ.get(k)}
     own = set()
     for tokens in segments(command):
@@ -362,11 +364,20 @@ def variables(command: str) -> dict[str, str]:
             # Set twice, or from something unknown: no telling which value counts where.
             found[name] = None if name in own or "$" in text or "`" in text else text
             own.add(name)
+            if every is not None:
+                every.setdefault(name, []).append(text)
     return {k: v for k, v in found.items() if v is not None}
 
 
 def resolve(text: str, known: dict[str, str]) -> str:
     return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: known.get(m.group(1) or m.group(2), m.group(0)), text)
+
+
+def readings(text: str, every: dict[str, list[str]]) -> list[str]:
+    """The text with each value of its variables, where that makes the whole of it plain. At most 50."""
+    used = [name for name in dict.fromkeys(a or b for a, b in re.findall(r"\$(?:\{(\w+)\}|(\w+))", text)) if name in every]
+    options = itertools.islice(itertools.product(*(dict.fromkeys(every[name]) for name in used)), 50)
+    return [t for t in (resolve(text, dict(zip(used, values))) for values in options) if "$" not in t and "`" not in t]
 
 
 def names(text: str, name: str) -> bool:
@@ -530,7 +541,8 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
     # A second reading with each $(...) as an unknown variable: the first one takes what is in it as a command of its own,
     # which breaks up a path such as $(x)/src/a.
     texts = list(dict.fromkeys([command, SUBSTITUTION.sub("$_unknown", command)]))
-    passes, known = [expand(text) for text in texts], variables(command)
+    every: dict[str, list[str]] = {}
+    passes, known = [expand(text) for text in texts], variables(command, every)
     dirs = list(dict.fromkeys(d for parsed in passes for d in folders(parsed, cwd, known, True)))
 
     def protects(path: str) -> bool:
@@ -572,7 +584,8 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         target = resolve(written, known)
         # A variable with a list of paths, or {a,b}.
         for part in [p for t in (target.split() if target != written else [target]) for p in places_in(t)] if root else [target]:
-            judge(part, dirs, copy)
+            for t in [part, *(readings(part, every) if "$" in part else [])]:
+                judge(t, dirs, copy)
 
     def judge(target: str, dirs: list[str], copy: bool) -> None:
         if "$" in target or "`" in target:
