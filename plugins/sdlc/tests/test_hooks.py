@@ -201,6 +201,9 @@ BASH = [
     ("sed -i 's/on: push$/on: x/' .github/workflows/ci.yml", "ask"), ("sed -i -e 's/a$/b/' -- .github/workflows/ci.yml", "ask"),
     ("sed -i '' 's/a$/b/' .github/workflows/ci.yml", "ask"), ("sed -i 's/a$/b/' ~/.claude/plugins/cache/m/x", "deny"), ("sed -Ei 's/a$/b/' src/Generated/a.cs", "ask"),
     ("sed -i 's/a/b/' $F; cat .github/workflows/ci.yml", "ask"),
+    ("sed -i .bak 's/a$/b/' src/Generated/a.cs", "ask"),
+    # The command says itself where its temp folder is.
+    ("export TMPDIR=.github/workflows; f=$(mktemp); cat x > \"$f\"", "ask"), ("TMPDIR=src/Generated; S=$(mktemp -d); cp a $S/", "ask"),
     # sed's own `w` writes a file, with or without -i.
     ("sed -i 's/a/b/w src/Generated/a.cs' notes.md", "ask"), ("sed -n 's/a/b/gw src/Generated/a.cs' notes.md", "ask"), ("sed -n '/a/w .github/workflows/ci.yml' notes.md", "ask"),
     ("sed -n -e '/^x$/,$ w src/Generated/a.cs' notes.md", "ask"), ("sed -n 'w src/Generated/a.cs' notes.md", "ask"), ("sed -n '/a/w /tmp/x' src/Generated/a.cs", None),
@@ -1872,7 +1875,11 @@ def spelling_cases():
     installed copy is always caught, reading from it never. In one process, since these are many."""
     sys.path.insert(0, HOOKS)
     import guard_bash
-    root = make_repo("spelling", {"protectedPaths": ["vendor"]})
+    root = make_repo("spelling", {"protectedPaths": ["vendor", ".envrc"]})
+    # After a bare -i such a word is a Mac's suffix or, on Linux, the file.
+    for cmd, want in [("sed 's/a/b/' -i .envrc", "ask"), ("sed -e 's/a/b/' -i .envrc", "ask"), ("sed -i .bak 's/a/b/' .envrc", "ask"), ("sed -i .bak 's/.envrc/b$/' a.md", None),
+                      ("sed 's/.envrc/b$/' -i .other", None)]:
+        yield decision(run("guard_bash.py", {"cwd": root, "tool_input": {"command": cmd}}, root).stdout) == want, f"{want}  Bash  {cmd}"
     copy = "~/.claude/plugins/cache/m/p"
     paths = ["vendor", "./vendor", "lib/../vendor", f"{root}/vendor", "$PWD/vendor", "${PWD}/vendor", "$(pwd)/vendor", "`pwd`/vendor",
              "$(git rev-parse --show-toplevel)/vendor", copy, copy.replace("~", "$HOME")]
