@@ -6,7 +6,7 @@ before the next one starts. Inside Claude Code the plugin is called `sdlc`, so i
 - **You decide, Claude writes.** What to build, how it should behave and how it gets built are short files in your repository. You read them before there is any code.
 - **Tests come first,** are seen failing, and only then comes the code.
 - **Someone else looks at it:** a separate reviewer agent before the pull request, and a second review by Claude on GitHub.
-- **Guards** stop the accidents: a force push, `rm -rf`, a pull request without a review, a turn that ends with failing tests.
+- **Guards** stop the accidents: a force push, `rm -rf`, a pull request without a review. A turn that ends with failing tests is sent back.
 - **It improves itself:** a retro looks at how the work went and suggests what to change in the process.
 
 It suits one person or a small team who want Claude to do most of the work and still want to know what gets merged. For throwaway code it is too much.
@@ -67,9 +67,14 @@ claude plugin marketplace add pozyx/ai-sdlc-plugin && claude plugin install sdlc
 /sdlc:setup
 ```
 
-It looks at the project first and changes nothing. Then it shows one table with everything it proposes: the build and test commands it found, the folders, the permissions, the
-workflows for GitHub. Accept it all, or say what to change. The result is a pull request like any other. After its merge, setup offers a rule for your default branch, so that only
-checked pull requests get in.
+It takes six steps, says which one it is at, and writes nothing before your yes:
+
+1. **Look at the project** and show one table with everything it proposes. Accept it, or say what to change. It asks on its own whether others approve, and how a merge reaches your users.
+2. **Write the files** on a branch: the project profile, the permissions, `CLAUDE.md`, the process docs.
+3. **Personal extras:** the name on your approvals, the status line, a browser tool for web apps.
+4. **Workflows on GitHub:** your tests, the review by Claude, and if you want them `@claude` and the maintenance check.
+5. **The pull request** with all of it. You merge it like any other.
+6. **The rule for the default branch,** so that only checked pull requests get in.
 
 For the review by Claude on GitHub it asks you to do two things yourself: allow the [Claude GitHub app](https://github.com/apps/claude) on the repository, and store a token as a
 secret. Claude never sees the token.
@@ -246,16 +251,20 @@ Your approvals are the limit, not the building, so there is no command that buil
 
 ## What it costs
 
-The plugin is free. What it uses is your Claude usage: it counts towards your subscription's limits, or is billed if you work with an API key. A few figures, measured in one small web
-app in 2026, as what the usage would cost at API prices. Expect more in a bigger project.
+The plugin is free. What it uses is your Claude usage: it counts towards your subscription's limits, or is billed if you work with an API key. A few figures, measured in small
+projects in 2026, as what the usage would cost at API prices. Expect more in a bigger project.
 
 | | Measured |
 |---|---|
 | Review by Claude on GitHub | $0.43 to $0.83 for each push to a pull request |
-| `@claude` on a small issue, from the issue to the pull request | about $1.60 |
-| Maintenance check | about $0.20 to $0.80 a run |
+| `@claude`, the full way from the issue to the pull request | about $1.60 to $3.35, up to 8 minutes |
+| `@claude`, the short way for a small change | $0.54 to $0.62, 1.5 minutes |
+| `@claude`, a change asked for on its pull request | about $1.00, 3 minutes |
+| Maintenance check | about $0.20 to $0.80 a run, 1 to 2 minutes |
+| A retro | about $2.50 |
 
-Work in the chat isn't in the table, because it wasn't measured. The full way uses more than just asking Claude for a change: it writes and reads the files, and each review is done by a
+**In the chat** one regular feature took 27 minutes from the idea to the merge, the reading included. It used 45,500 output tokens, wrote 158,000 tokens to the cache and read 12.2 million from
+it; the helper agents, such as the reviewer, come on top. Most of it is reading the conversation again at every step, which is what `/clear` saves. The full way uses more than just asking Claude for a change: it writes and reads the files, and each review is done by a
 fresh agent. GitHub also counts the minutes its machines run; for public repositories they are free.
 
 **To use less:**
@@ -351,7 +360,7 @@ Start with `/sdlc:setup check`. It finds many of these by itself.
 | The plugin is enabled in the project but not installed | The settings came with the clone, the plugin didn't. Run the command under [Install](#install), "In a team" |
 | "This project isn't set up for it" at the start of a session | The project has no `.claude/sdlc.json`, here or on the default branch. Type `/sdlc:setup`, or ignore the line |
 | Every command is blocked or asked about | A guard can't run, so it lets nothing through. Check `python3 --version` (3.9 or newer), and that `.claude/sdlc.json` is valid JSON |
-| A turn doesn't end because of failing tests | That is on purpose. If they were failing before, tell Claude; if it's the wrong command, change `commands.test` |
+| A turn goes on because of failing tests | That is on purpose: Claude should fix them. If a test has to stay red for now, tell Claude: the turn ends after a second red run of the same code, with a warning. If it's the wrong command, change `commands.test` |
 | The tests "took longer than 280 s", or every turn takes long | They run at the end of each turn that changed code. Set a quicker `stopTests.command` |
 | `gh pr create` is refused | No review covers the newest changes. Ask Claude to review the branch, then to open the pull request again |
 | `claude-review` fails with "Claude Code is not installed on this repository" | Allow the repository in the [Claude GitHub app](https://github.com/apps/claude): **Configure**, then **Repository access** |

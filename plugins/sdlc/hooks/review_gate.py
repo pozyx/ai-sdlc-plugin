@@ -43,6 +43,7 @@ PR_CREATE = re.compile(r"(?:^|[\s;&|(`$])gh\s+pr\s+create\b")  # fallback when t
 ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
 STATE_FILE = "sdlc-reviewed.json"
 DEADLINE = time.monotonic() + 20  # the hook's own timeout is 30 s; a timeout would let the PR through
+OTHER_REPO = ("which the gate can't check from here. Open the PR in a session started in that repository's folder")
 ON_ITS_OWN = ("run `gh pr create` on its own (optionally after a plain `cd <folder> &&`), with the body in "
               "--body-file, so the gate can tell which branch it is for")
 
@@ -116,13 +117,13 @@ def simple_form(command: str, cwd: str, project: str) -> tuple[str, list[str]] |
         return ON_ITS_OWN
     while tokens and ASSIGNMENT.match(tokens[0]):
         if tokens[0].startswith("GH_REPO="):
-            return "GH_REPO points at another repository, which the gate can't check"
+            return f"GH_REPO points at another repository, {OTHER_REPO}"
         tokens = tokens[1:]
     if tokens[:3] != ["gh", "pr", "create"]:
         return ON_ITS_OWN
     root = worktree._checkout(folder, project)
     if root is None:
-        return "the command runs outside this repository, which the gate can't check"
+        return f"the command runs outside this repository, {OTHER_REPO}"
     return root, tokens[3:]
 
 
@@ -159,7 +160,7 @@ def check(root: str, args: list[str] | None = None) -> str | None:
     """Return a reason to deny, or None to allow."""
     args = args or []
     if option(args, "--repo", "-R") is not None:
-        return "--repo points at another repository, which the gate can't check. Open the PR from that repository's checkout"
+        return f"--repo points at another repository, {OTHER_REPO}"
     current = git(root, "rev-parse", "--abbrev-ref", "HEAD")
     named = option(args, "--head", "-H")
     branch = (named or current or "").split(":", 1)[-1]  # owner:branch

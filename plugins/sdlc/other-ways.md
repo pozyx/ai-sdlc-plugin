@@ -14,7 +14,7 @@ security or permissions. A bug with a clear cause fits. Claude suggests the shor
 4. **Code review** by a fresh `sdlc:code-reviewer`; its findings are triaged with the user as always.
    The PR's text lists them with what was decided on each (or "no findings"): there is no `review.md`, and a retro reads them there.
 5. **PR** with "Closes #<n>", what changed, and how it was checked. For a web app it also says what was tried in the browser, or that nobody tried it.
-   Wait for the checks and read their comments ("PRs" in the sdlc instructions).
+   Wait for the checks and read their comments ("PRs" in the sdlc instructions). If the PR changes the review workflow itself, its green check is no review: say so in the PR's text.
 6. **One approval, for the merge.** Solo: "PR #<n> is ready. Approve for merge?", and after "approve for merge" in the user's own message put it on
    record as a comment on the PR: `Approved for merge by <approver> on <date> (in chat)`. Team: a teammate's Approve on GitHub, then the user's go-ahead. Merge the
    commit that was approved: `gh pr merge <n> --merge --match-head-commit <sha>`. A new commit after the approval needs a new one.
@@ -44,6 +44,8 @@ Something is broken for users now. Only the user calls a change urgent, never Cl
   - **Otherwise** say what still has to be started, and by whom: a release, or an extra one before the next fixed date.
   - **Close the issue** when users have it and nothing is missing any more. Users have it when the user says so, or when GitHub shows it: a published release whose tag contains
     the merge (`git fetch --tags`, `git tag --contains <sha>`), or its deployment that succeeded. Look right after the merge and on "continue #<n>"; don't wait for it.
+  - **"Continue" while users don't have it yet:** the release comes first, before anything else that is open, also when the fix was an undo: "Merged, but your users don't have it yet.
+    <What still has to happen, and who starts it>. Shall we?" Only then "try again or drop it".
 - **Release branches:** the fix starts from the branch users run, not from `<default>`.
   1. Which one? If more than one is in use, ask; each gets a PR of its own. Branch: `git fetch origin`, then
      `git switch --no-track -c <n>-<slug> origin/<release branch>` (without `--no-track` a push could go straight to the release branch); with several, the version goes at the end
@@ -61,7 +63,8 @@ Something is broken for users now. Only the user calls a change urgent, never Cl
 By a new PR, never by rewriting `<default>`. It gets a code review, the checks and the merge approval, like the short way, but its PR says
 "Refs #<n>", not "Closes #<n>": the merge must not close the issue that step 6 reopens. "Continue #<n>" looks for an unmerged branch `undo-<n>-*` too.
 
-1. **Look first, and say what you find:** does later work build on the change? Did it alter how data is stored?
+1. **Look first, and say what you find:** does later work build on the change? Do open issues (`gh issue list --state open --search "<words>"`)? They wait for something that goes: say which, and
+   note it in them after a yes. Did it alter how data is stored?
 2. **Revert** on a branch `undo-<issue#>-<slug>` from an up-to-date `<default>`: `git revert -m 1 --no-commit <merge commit>` (without `-m 1` for a squashed or
    single commit). That also takes the item's own files out: bring them back with `git restore --source=HEAD --staged --worktree docs/work/<n>-<slug>`
    (the guard asks; say why), since they stay as history. The same for lines the item
@@ -83,15 +86,17 @@ By a new PR, never by rewriting `<default>`. It gets a code review, the checks a
 
 The user stops for now and wants to come back.
 
-1. Commit what is there, as it is ("paused" in the message; red tests are fine to commit). The Stop hook holds a turn that ends on red tests: then leave the
+1. Commit what is there, as it is ("paused" in the message; red tests are fine to commit). The Stop hook sends a turn on red tests back: so leave the
    failing tests out of the run in the way the test tool offers (skip, with "paused #<n>"), commit that too ("paused #<n>" in the message), and list them in the comment below.
 2. Ask, then push the branch, so that nothing exists on one computer only.
 3. A comment on the issue: where the work stands, what comes next, why it stopped. The issue stays open.
 4. An open PR becomes a draft: `gh pr ready <n> --undo`. Where GitHub's plan has no drafts (private repos on the free plan), say "paused, don't merge" in a comment on it.
+5. Back to the default branch, as after a merge, so that the next work doesn't start on the paused one: `git fetch origin <default>:<default>`, then `git switch <default>`. With uncommitted
+   changes left, or in a worktree of its own, stay and say so.
 
 **Coming back** ("continue #<n>"): find the branch and read that comment. If `<default>` moved on, merge it into the branch and check whether the approved files still
 fit; a file that doesn't goes back to `Status: draft` ("A late change reopens" in `rules/work-items.md`). Only when the build goes on, after any new approval, take out every
-skip marked "paused #<n>": they mustn't hide a failing test, but a turn that waits for an approval can't end on red ones. A draft PR is marked ready when the work is.
+skip marked "paused #<n>": they mustn't hide a failing test, but a turn that waits for an approval shouldn't end on red ones. A draft PR is marked ready when the work is.
 
 ## Dropping an item
 
@@ -113,6 +118,6 @@ in the issue. Then as in "Coming back": the later files are checked too.
 Look for it when writing the intent, and again at the plan. Signs: several results that would each be useful on its own, or a PR too big to review in one go.
 
 - Suggest a split into issues, in order. Each can be merged by itself and is of use by itself. Show title, one sentence and what it waits for, for each.
-- Create the new issues only after a yes. The item keeps the first part, its number and its files. The new issues link to it and say what they wait for.
+- Create the new issues only after a yes. Push the branch first (ask) if they link to a file or a commit on it: a link to something that isn't on GitHub opens nothing. The item keeps the first part, its number and its files. The new issues link to it and say what they wait for.
 - **At the plan:** the smaller scope changes `intent.md` and `spec.md` too. Both go back to `Status: draft`, the intent first, and are approved again before the plan goes on.
 - The user can keep it as one item. Say it once, not at every stage.

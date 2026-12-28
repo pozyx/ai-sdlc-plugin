@@ -49,7 +49,8 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
    Fresh each time, never resumed. When it reports, check every finding against the code yourself and read what it says it did *not*
    check. If it skipped changed files (other than generated ones and images), send it back to finish before going on.
    Then save `review.md` next to `verify.md`, from [template.md](template.md), also when there are no findings: "PR: not
-   opened yet", the commit it reviewed in the `Reviewed:` line, and its findings. Commit it.
+   opened yet", the commit it reviewed in the `Reviewed:` line, and its findings. Commit it. The reviewer only reads: when its report says that it ran neither the build
+   nor the tests, write where they did run: "Build and tests: verify (`<sha>`) and the PR's CI". Never write it so that it sounds as if nobody had.
 3. **Triage with the user.** Show the findings in a table: what, a concrete failure, your suggestion (fix, waive with a reason,
    reject as wrong, or a new issue). Then ask for the decisions one finding at a time ("Questions" in the sdlc
    instructions); don't fix anything first.
@@ -86,7 +87,8 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
    do what its reason says; never work around it. Then, if the app offers it, bind the PR to the session (`get_status`,
    `bind_pr`) and ask the Auto-fix question if "PRs" in the sdlc instructions says so for this PR.
 5. **Wait for the checks** with one background `sdlc-pr-status <n>` ("PRs" in the sdlc instructions), also with
-   Auto-fix on. Red: report the failure with its log and stop; a fix goes back to step 3. Green: read the comments
+   Auto-fix on. Red: report the failure with its log and stop; a fix goes back to step 3. The one exception is a review check
+   that posted no review: start it again once ("PRs" there). Green: read the comments
    and reviews it shows. A review check that skipped itself because the PR changes the review workflow's own file is not a
    review (the action only runs when that file is identical to the default branch's): say so in `review.md`.
 6. **Finish `review.md`** (already finished, and in team mode pushed: only what follows below): the PR's link, every finding so far, the
@@ -139,7 +141,8 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
    `<default>`). If GitHub refuses the merge (e.g. an approval from someone without write access doesn't count), show
    its reason and stop. Keep the branch (the PR links to files on it). Check that the issue closed, then update the
    local `<default>`:
-   - In the main checkout: switch to `<default>` and pull.
+   - In the main checkout: update it before you switch, `git fetch origin <default>:<default>`, then `git switch <default>`. The other way round, the old files would be back
+     for a moment, and an app that restarts on changes would go on with them. If the fetch is refused (`<default>` has commits of its own here), say so and don't force it.
    - In a worktree session (`<default>` is checked out elsewhere): pull the main checkout instead,
      `git -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" pull --ff-only`, but only if it is
      on `<default>` with no uncommitted changes; otherwise say so. Keep it up to date: worktree sessions load the plugin

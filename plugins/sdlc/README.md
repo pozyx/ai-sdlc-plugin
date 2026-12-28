@@ -19,9 +19,10 @@ small and urgent changes, costs, updating, removing, making it your own, trouble
 | agents | `sdlc:code-reviewer` (read-only, git only), `sdlc:test-writer` (tests from ACs, red first), `sdlc:codebase-explorer` (cheap "where is" lookups) |
 | hooks | See [Hooks](#hooks) |
 | `bin/` | `sdlc-pr-status <pr>` (waits for a PR's checks, then shows results, failed logs and comments), `sdlc-retro-gather [date]` (the facts a retro starts from), `sdlc-statusline [--then '<cmd>']` (the work item's phase for the status line, on a line above the user's own; settings point at the stub `${CLAUDE_PLUGIN_DATA}/sdlc-statusline` that the SessionStart hook keeps up to date, because a status line doesn't get `bin/` on its PATH) |
-| `instructions.md` | Always on, through the SessionStart hook: the chain, what counts as approval, the build, subagent routing, one question per message, process ideas |
+| `instructions.md` | Always on, through the SessionStart hook: the chain, what counts as approval, the build, subagent routing, one question per message, commands that ask, process ideas |
 | `other-ways.md` | Read when needed: [small and urgent changes, undoing, pausing, dropping, splitting](https://github.com/pozyx/ai-sdlc-plugin#not-everything-takes-the-full-way) |
 | `unattended.md` | Added to `instructions.md` in an [unattended run](#unattended-runs): what replaces the approvals in chat |
+| `unattended/start_app.py` | Starts the app for the smoke test of an `@claude` run |
 | `rules/` | Path-scoped rules, added the first time a conversation touches a matching file: `work-items.md` (branches, gates, what a late change reopens), `github.md` |
 | `templates/` | For `/sdlc:setup`: the Claude review workflow, the `@claude` workflow, the maintenance workflow, a ruleset, a CI workflow, and skeletons of the process docs |
 
@@ -42,10 +43,13 @@ test runs too; without one, the PR lists its steps as not run.
 the variable, turns background tasks off, checks out the full history, installs the project's tools, and allows the
 commands a run needs, because the allow rules in `.claude/settings.json` don't count in a folder nobody has marked as trusted.
 
+For the smoke test it starts the app with the plugin's `unattended/start_app.py`, because Claude Code asks about a command that goes on in the background and nobody can answer. Only this
+workflow allows the script. It takes `app` from the profile **on the default branch**, so a change to it counts there once it is merged; the app itself is the PR's code, as with the tests.
+
 **One security setting is loosened there, on purpose.** On a PR by someone without write access, the action blocks every command
 that runs its code (`restrict_untrusted_prs`), and it counts Claude as such. The template turns that off for PRs that Claude
 itself opened, and only those; otherwise it couldn't build or test when asked for a change there. Such a PR may carry code that
-a stranger's issue asked for, so read it before starting another run on it. Setup asks about this setting on its own.
+a stranger's issue asked for, so read it before starting another run on it. Setup says so when it offers `@claude`.
 
 After Claude pushes to an open PR, GitHub may hold its checks until someone with write access starts them on the PR's page
 ("Approve workflows to run"). That runs the PR's code too, so read the change first. It isn't the review approval.
@@ -73,16 +77,18 @@ The workflow's token can write issues but no code. GitHub turns schedules off in
 
 In the desktop app the session title shows where the work item stands, e.g. `[build] #37 due-date-filter`; in a
 terminal, the status line can show the same (`/sdlc:setup` offers it). Both come from the same logic (`advance()` in
-`hooks/phase.py`), so everything below holds for both. The title changes when Claude sets it; the status line when the
+`hooks/phase.py`), so what a stage is called holds for both. The status line shows the item of the folder's branch. The title is set
+only for the item that the session works on, so a session about a release isn't named after a branch it happens to be on. The title changes when Claude sets it; the status line when the
 terminal next refreshes it.
 
-- **When it appears:** when `/sdlc:intent <n>` starts, as `[intent] #<n>`; the full title follows once the work item has
-  its branch and folder, i.e. when `intent.md` is first written. Without an issue number it waits for the file. On a
-  branch without a work item a session that hasn't worked on one shows nothing.
+- **When it appears:** when `/sdlc:intent <n>` starts, as `[intent] #<n>`, or as `[intent] new idea`; the full title follows once the work item has
+  its branch and folder, i.e. when `intent.md` is first written. On an item that is under way: when a stage starts, when you say "continue" or name its
+  number (`#37`), or when the session edits its files, commits on its branch or switches to it. A retro shows `[retro]` and the setup `[setup]`; these two and a new idea show only in
+  the title.
 - **What it says:** worked out from the work-item files' `Status` lines. `[intent]`, `[spec]`, `[plan]`,
   `[verify]`, `[review]`: that stage is in progress. `[intent ✓]`, `[spec ✓]`, `[verify ✓]`: that stage is approved and
   the next one hasn't started. `[build]`: the plan is approved and there's no
-  `verify.md` yet. `[dropped]`: the item was dropped. `[small]`: the intent became a small change, shown from its branch's first commit on, and `[done]` once its merge is
+  `verify.md` yet. `[dropped]`: the item was dropped. `[small]`: the intent or the idea became a small change, shown from its branch's first commit on, also when a new session continues it, and `[done]` once its merge is
   pulled. `[approval]` (team mode): the PR waits for a teammate's approval on GitHub. `[done]`: approved for
   merge (solo), or merged into the default branch as the last fetch saw it (team; `/sdlc:review-work` merges with
   `--merge`, while a squash or rebase merge done by hand on GitHub leaves the item at `[approval]`).
@@ -152,19 +158,20 @@ does the opposite: the guards ask or block until it is fixed.
 
 | Hook | Event | What it does |
 |---|---|---|
-| `session_context.py` | SessionStart | Prints the instructions, the sealed paths and where the work stands (branch, PR, work item and its phase) |
+| `session_context.py` | SessionStart | Prints the instructions, the sealed paths, the name for the approval lines and where the work stands (branch, PR, work item and its phase) |
 | `unattended_context.py` | SessionStart | In an unattended run (`SDLC_UNATTENDED=1`) prints `unattended.md`; otherwise nothing |
 | `subagent_context.py` | SubagentStart | Subagents don't get the SessionStart text: gives every subagent the sealed paths, and the plugin's agents the project facts |
 | `protect_paths.py` | PreToolUse on the file tools | Denies sealed paths (reading too) and edits of installed plugin copies; asks before edits of workflows, the profile, `bin/` scripts, protected paths; denies a search from above a sealed path |
 | `guard_bash.py` | PreToolUse on Bash | Denies `rm -rf`, `git push --force` and `--mirror` (not `--force-with-lease`), `git reset --hard`, and shell access to sealed paths; asks before commands that throw work away (`git clean -f`, `git checkout -- <file>` and `-f`, `git restore`, `git stash drop` and `clear`, `git branch -D`, `git push --delete`) and before shell writes to protected paths. It knows the ordinary spellings, also in chains, loops and `bash -c`, not every possible one |
+| `one_question.py` | PreToolUse on question boxes | Denies a box with more than one question: each is settled before the next one comes |
 | `reviewer_git_only.py` | PreToolUse on Bash | For `sdlc:code-reviewer` only: one read-only git command at a time |
 | `review_gate.py` | PreToolUse on Bash | Denies `gh pr create` until a `sdlc:code-reviewer` review covers the branch's changes outside the review-free paths; a branch that only changes those needs none |
 | `review_record.py` | SubagentStop on `sdlc:code-reviewer` | Records the commit the review saw (`Reviewed commit:` line) for the branches that contain it, also when the branch is checked out in another folder |
 | `format_on_edit.py` | PostToolUse on edits | Runs the profile's formatter; tells Claude to re-read a file it changed |
 | `plugin_rules.py` | PostToolUse on file tools | Adds a rule from `rules/` the first time a conversation touches a matching file |
-| `phase_title.py` | UserPromptSubmit; PreToolUse on Skill; PostToolUse on work-item edits and every Bash command | Keeps the work item's phase for the session (`[build] #37 due-date-filter`), which the status line shows; in the desktop app, asks Claude to set the session title to it when it changes |
+| `phase_title.py` | UserPromptSubmit; PreToolUse on Skill; PostToolUse on work-item edits and every Bash command | Keeps the work item's phase for the session (`[build] #37 due-date-filter`), which the status line shows; in the desktop app, asks Claude to set the session title to it when it changes, for the item the session works on |
 | `code_changes.py` | PreToolUse, PostToolUse and PostToolUseFailure on Bash; PostToolUse on edits | Notes which session changed code, for the Stop hook |
-| `stop_tests.py` | Stop | Runs the tests when this session changed code since the last green run; a red run blocks the end of the turn. Tests that take over 280 seconds are stopped, and it says that nothing was checked. Another session in the same folder isn't held for it |
+| `stop_tests.py` | Stop | Runs the tests when this session changed code since the last green run; a red run sends the turn back, and again whenever the code has changed and is still red. If the same code is red twice (a test that has to stay red for now), the turn ends with a warning, and the tests run again only when the code changes. Tests that take over 280 seconds are stopped, and it says that nothing was checked. Another session in the same folder isn't held for it |
 
 **When a guard can't run** (no `python3`, one older than 3.9, a crash, a time-out), the call is blocked or asked about, not let
 through. That needs Claude Code 2.1.295 or newer; an older one lets the call through after a crash or a time-out.

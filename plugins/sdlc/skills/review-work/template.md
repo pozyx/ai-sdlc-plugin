@@ -5,6 +5,8 @@ Reviewed: `<sha>` <the last commit `sdlc:code-reviewer` covered; updated after e
 <Solo, on "approve for merge": Approved for merge by <approver> on <date> (in chat)>
 <Team, written before the review request: Merge approval: on GitHub, <n> required, requested from <reviewers> on <date>>
 
+Build and tests: <where they ran and on which commit: verify (`<sha>`), and the PR's CI once it has run. The reviewer itself only reads.>
+
 ## Findings
 <Every review before and after the PR, one table: sdlc:code-reviewer, the PR's automated review, human reviewers, CI, and
 problems found by verify that were fixed. Team mode: nothing is added after the approval (a push would need a new one);

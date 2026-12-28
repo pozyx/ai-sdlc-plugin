@@ -2,7 +2,7 @@
 """SessionStart hook: the process instructions and where the work stands, at every start, resume, /clear and compaction.
 
 For SessionStart, plain stdout on exit 0 is added to Claude's context (at most 10,000 characters). It prints:
-  1. where the work stands: branch, uncommitted changes, the branch's PR and work item;
+  1. where the work stands: branch, uncommitted changes, the branch's PR and work item, and the name for the approval lines;
   2. the project profile's sealed paths, as an instruction (the guard hooks enforce them), or what is missing;
   3. the plugin's always-on instructions (instructions.md): a plugin can't ship CLAUDE.md, so they come this way.
 In a project that isn't set up (no profile) all of that is one line, which points to /sdlc:setup.
@@ -62,6 +62,13 @@ def status(root: str) -> list[str]:
                          + (". Don't go on with it: say that it was dropped and why (the Status line in its intent.md)."
                             if item_phase == "dropped" else ""))
     return lines
+
+
+def approver(root: str) -> list[str]:
+    """The name that the approval lines use: `git config sdlc.approver` (/sdlc:setup asks for it), else the first name in
+    git's user name, which is often only a handle. Nobody approves in an unattended run."""
+    name = cfg.git(root, "config", "sdlc.approver") or (cfg.git(root, "config", "user.name") or "").partition(" ")[0]
+    return [f"- Approver, for the approval lines: {name}"] if name and not unattended() else []
 
 
 def profile_lines(root: str) -> list[str]:
@@ -149,7 +156,7 @@ def main() -> int:
         print(NOT_SET_UP)
         return 0
     lines = [f"Session context ({source}), from the {cfg.plugin_name()} plugin:"]
-    lines += status(root) + profile_lines(root)
+    lines += status(root) + approver(root) + profile_lines(root)
     print("\n\n".join(filter(None, ["\n".join(lines), instructions()])))
     return 0
 

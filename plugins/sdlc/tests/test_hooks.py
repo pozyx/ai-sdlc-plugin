@@ -189,7 +189,39 @@ BASH = [
     ("find ~/.claude/plugins/cache -name x -delete", "deny"), ("find ~ -path '*/.claude/plugins/cache/*' -delete", "deny"),
     ("find . -path './.github/workflows/*' -delete", "ask"), ("find . -path '*/.github/workflows/*' -exec rm {} +", "ask"),
     ("find . -path '*/.github/workflows/*' -exec grep x {} +", None), ("find ~/.claude/plugins/cache -name x -exec rm {} +", "deny"),
-    ("cp ~/.claude/plugins/cache/m/a $UNKNOWN_PLACE/a", "ask"),  # can't tell where it goes
+    # Can't tell where it goes: of a copy only the target counts, of anything else every name in the command.
+    ("cp ~/.claude/plugins/cache/m/a $UNKNOWN_PLACE/a", None), ("mv ~/.claude/plugins/cache/m/a $UNKNOWN_PLACE/a", "deny"),
+    ("ls ~/.claude/plugins/cache/m; cp a $UNKNOWN_PLACE/a", "ask"),
+    # The everyday commands at a gate: the approval is recorded with sed, and the next template is read. `$` in what sed replaces is no path.
+    ("sed -i 's/^Status: draft$/Status: approved by A on 2026-12-28 (in chat)/' docs/work/4-tags/spec.md && cat ~/.claude/plugins/cache/m/sdlc/1/skills/plan-work/template.md", None),
+    ("sed -i '' 's/^Status: draft$/Status: approved/' docs/work/4-tags/spec.md && cat ~/.claude/plugins/cache/m/sdlc/1/x.md", None),
+    ("sed -i.bak -e 's/draft$/approved/' -e '$d' docs/work/4-tags/spec.md; cat ~/.claude/plugins/cache/m/sdlc/1/x.md", None),
+    ("sed -i 's/draft$/approved/' docs/work/4-tags/plan.md && git add docs/work/4-tags && git commit -m 'Plan approved' && cat ~/.claude/plugins/cache/m/sdlc/1/x.md", None),
+    ("sed -i \"s/^Status: draft/Status: approved on $(date +%F)/\" docs/work/4-tags/spec.md && cat ~/.claude/plugins/cache/m/sdlc/1/x.md", None),
+    ("sed -i 's/on: push$/on: x/' .github/workflows/ci.yml", "ask"), ("sed -i -e 's/a$/b/' -- .github/workflows/ci.yml", "ask"),
+    ("sed -i '' 's/a$/b/' .github/workflows/ci.yml", "ask"), ("sed -i 's/a$/b/' ~/.claude/plugins/cache/m/x", "deny"), ("sed -Ei 's/a$/b/' src/Generated/a.cs", "ask"),
+    ("sed -i 's/a/b/' $F; cat .github/workflows/ci.yml", "ask"),
+    ("sed -i .bak 's/a$/b/' src/Generated/a.cs", "ask"),
+    # The command says itself where its temp folder is.
+    ("export TMPDIR=.github/workflows; f=$(mktemp); cat x > \"$f\"", "ask"), ("TMPDIR=src/Generated; S=$(mktemp -d); cp a $S/", "ask"),
+    # sed's own `w` writes a file, with or without -i.
+    ("sed -i 's/a/b/w src/Generated/a.cs' notes.md", "ask"), ("sed -n 's/a/b/gw src/Generated/a.cs' notes.md", "ask"), ("sed -n '/a/w .github/workflows/ci.yml' notes.md", "ask"),
+    ("sed -n -e '/^x$/,$ w src/Generated/a.cs' notes.md", "ask"), ("sed -n 'w src/Generated/a.cs' notes.md", "ask"), ("sed -n '/a/w /tmp/x' src/Generated/a.cs", None),
+    ("sed -n 's/a/b/w ~/.claude/plugins/cache/m/x' notes.md", "deny"),
+    # A copy into a scratch folder, protected files among what is copied.
+    ("S=$(mktemp -d) && cp -r src/Generated \"$S/\"", None), ("S=`mktemp -d`; cp -r src/Generated .github/workflows $S", None),
+    ("S=$(mktemp -d /tmp/try.XXXXXX); cp -r src/Generated $S; rm $S/src/Generated/a.cs", None), ("cp -r src/Generated $SCRATCH/", None),
+    ("S=$(mktemp -d); cd $S && cp -r src/Generated . && touch a", None), ("S=\"$(mktemp -d -t try)\"; rsync -a --exclude node_modules ./ $S/ && cat src/Generated/a.cs", None),
+    ("S=$(mktemp -d); cp -r src/Generated $S/ && echo x > $S/notes", None), ("install -m 644 src/Generated/a.cs $D/a.cs", None),
+    ("S=$(mktemp -d); cp $S/a.cs src/Generated/a.cs", "ask"), ("cp -t src/Generated a.cs", "ask"), ("cp -t src/Generated $S/a.cs", "ask"),
+    ("S=$(mktemp -d); S=src/Generated; cp a.cs $S/", "ask"), ("S=/tmp/x; S=.github/workflows; cp ci.yml $S", "ask"),
+    ("S=/tmp/x; S=.claude; cp x $S/sdlc.json", "ask"), ("S=.claude; cp x $S/sdlc.json; S=/tmp/x", "ask"), ("S=src; S=/tmp/x; echo a > ${S}/Generated/a.cs", "ask"),
+    ("A=/tmp; A=src; B=x; B=Generated; touch $A/$B/a.cs", "ask"), ("S=/tmp/x; S=/tmp/y; cp x $S/sdlc.json", None),
+    ("P=~/.claude/plugins/cache/m/p; ls $P; P=/tmp/x; mkdir -p $P", "ask"),  # may be the installed copy: no reason to refuse
+    ("S=$(mktemp -d src/Generated/XXXX); cp a $S/", "ask"), ("S=src/Generated; cp a.cs $S/", "ask"), ("cp a.cs $S/src/Generated/", "ask"),
+    ("cp src/Generated/a.cs /tmp/x; echo x > $OUT", "ask"),
+    # Verify throws its scratch checkout away, it doesn't undo the change in it.
+    ("git worktree remove --force /tmp/x/control", None),
     ("rm -r tmp && cd .github/workflows && ls", None), ("cd .github/workflows && rm ci.yml", "ask"),  # only an earlier cd counts
     # Names count as whole path segments.
     ("echo x > src/GeneratedNot/a.cs", None), ("echo x > docs/.github/workflows-notes.md", None),
@@ -296,6 +328,13 @@ def guard_cases():
     for root, cmd, want in BASH_PROFILES:
         got = decision(run("guard_bash.py", {"cwd": root, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
         yield got == want, f"{str(got):5} Bash  ({os.path.basename(root)} profile) {cmd}"
+    # The question says which path it is about, and in what place the guard can't tell where the command writes.
+    for cmd, wanted in [("cd .github/workflows && echo x > ci.yml", [".github/workflows/ci.yml", "secrets"]), ("rm src/Generated/a.cs", ["src/Generated/a.cs", "protectedPaths"]),
+                        ("F=src/Generated/a.cs; rm $F", ["src/Generated/a.cs"]), ("ls src/Generated; echo x > $OUT", ["src/Generated", "$OUT"]),
+                        ("echo x > ~/.claude/plugins/cache/m/x", [".claude/plugins/cache/m/x"]), ("ls ~/.claude/plugins/cache/m; rm $F", [".claude/plugins/cache/m", "$F"])]:
+        out = run("guard_bash.py", {"cwd": REPO, "tool_name": "Bash", "tool_input": {"command": cmd}}, REPO).stdout
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out.strip() else ""
+        yield all(w in reason for w in wanted), f"      Bash  the reason names {' and '.join(wanted)}: {cmd}"
     for tool, tool_input, want in SEARCH:
         got = decision(run("protect_paths.py", {"cwd": SEARCH_REPO, "tool_name": tool, "tool_input": tool_input}, SEARCH_REPO).stdout)
         yield got == want, f"{str(got):5} {tool:5} (sealed data/private) {json.dumps(tool_input)}"
@@ -485,6 +524,22 @@ def script_cases():
     gather = [os.path.join(BIN, "sdlc-retro-gather"), "2026-12-01"]
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**os.environ, **FAKE_PATH}).stdout
     yield "an idea" in out and "A merged PR" in out and "a local copy: " in out, "      Retro without the plugin's source"
+    # The first day counts from midnight, whatever the time is now, and without a date everything counts; an entry is printed whole.
+    early = make_repo("retro-early")
+    write(early, "CLAUDE.md", "x")
+    write(early, "docs/process-log.md", "# Process log\n\nFormat: x\n\n## Open\n\n- 2026-12-12: an idea that\n  goes on here\n\n  - and has a point\n"
+          "- 2026-12-13: the next one,\nnot indented\n\nNot an entry\n")
+    git(early, "add", "-A")
+    for zone in ("UTC", "Etc/GMT-14", "Etc/GMT+12"):
+        now = {**os.environ, **FAKE_PATH, "TZ": zone}
+        day = subprocess.run(["date", "+%F"], capture_output=True, text=True, env=now).stdout.strip()
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "--amend", "-m", "Just after midnight"], cwd=early,
+                       env={**now, "GIT_AUTHOR_DATE": f"{day}T00:00:01", "GIT_COMMITTER_DATE": f"{day}T00:00:01"}, check=True)
+        for args in ([day], []):
+            out = subprocess.run([gather[0], *args], cwd=early, capture_output=True, text=True, env=now).stdout
+            yield "Just after midnight" in out, f"      Retro {'the first day' if args else 'the whole history'}, time zone {zone}"
+    yield "- 2026-12-12: an idea that\n  goes on here\n\n  - and has a point\n- 2026-12-13: the next one,\nnot indented\n" in out \
+        and "Not an entry" not in out and "Format:" not in out, "      Retro process-log entries of several lines"
     marks = [line.endswith("(no review.md)") for line in out.splitlines() if re.match(r"#[789]  2026", line)]
     yield marks == [False, True, True], "      Retro marks the PRs whose reviews are only on the PR"
     write(repo, ".claude-plugin/marketplace.json",
@@ -730,8 +785,18 @@ def stop_cases():
     got = stop()
     yield bool(got) and got["decision"] == "block" and got["reason"].split("\n\n", 1)[-1] == "FAIL: one", \
         "block Stop  red: blocked with the failure lines only"
+    before = count()
     got = stop(active=True)
-    yield bool(got) and "still failing" in got["reason"], "block Stop  still red after a block: blocked again"
+    yield bool(got) and "decision" not in got and "still red" in got["systemMessage"] and count() == before + 1, \
+        "      Stop  the same code red again: run once more, then the turn ends with a warning"
+    got = stop()
+    yield bool(got) and "decision" not in got and "was red" in got["systemMessage"] and count() == before + 1, \
+        "      Stop  ...in later turns the warning, without another run"
+    write(repo, "src/a.cs", "c")
+    got = stop(active=True)
+    yield bool(got) and got.get("decision") == "block" and count() == before + 2, "block Stop  the code changed and is still red: blocked again"
+    write(repo, "src/a.cs", "b")
+    yield (stop() or {}).get("decision") == "block", "block Stop  code that was red before, after other code: blocked again"
     write(BASE, "exit-code", "0")
     yield stop() is None, "      Stop  fixed: may stop"
     everything = make_repo("stop-all", {"commands": {"test": test}})
@@ -758,7 +823,7 @@ def own_change_cases():
 
     def held(sid):
         out = run("stop_tests.py", event(sid), repo).stdout
-        return bool(out.strip()) and json.loads(out)["decision"] == "block"
+        return bool(out.strip()) and json.loads(out).get("decision") == "block"
 
     def edit(sid, rel, tool="Edit", **more):
         run("code_changes.py", event(sid, hook_event_name="PostToolUse", tool_name=tool,
@@ -778,7 +843,9 @@ def own_change_cases():
     shell("reader", "r2", ("docs/y.md", "y"))
     yield not held("reader"), "      Own   ...nor after a docs edit and commands that change no code"
     edit("editor", "src/a.cs")
-    yield held("editor") and held("editor"), "block Own   edited code: held, also at the next stop"
+    yield held("editor") and not held("editor"), "block Own   edited code: held once, then a warning for the same code"
+    edit("second", "src/a.cs")
+    yield held("second"), "block Own   ...another session that changed code is held for itself"
     yield not held("reader"), "      Own   ...the session beside it still isn't"
     edit("tests", "tests/new.cs", tool="Write", agent_id="a1", agent_type="sdlc:test-writer")
     yield held("tests"), "block Own   a subagent's edit counts for its session"
@@ -814,6 +881,26 @@ def own_change_cases():
     write(repo, "src/a.cs", "changed by someone else")
     yield not held("editor"), "      Own   its changes passed, then another session's turn red: not held"
     yield held("sheller"), "block Own   changes that haven't passed yet still hold their session"
+
+
+def question_cases():
+    """one_question.py: a question box holds one question."""
+    one = {"question": "Fix or waive finding 1?", "header": "Finding 1", "options": [{"label": "Fix"}, {"label": "Waive"}]}
+    for root, questions, want in [(REPO, [one], None), (REPO, [one, one], "deny"), (REPO, [one] * 4, "deny"), (REPO, [], None),
+                                  (REPO, "odd", None), (BARE, [one, one], None), (BROKEN, [one, one], "deny")]:
+        r = run("one_question.py", {"cwd": root, "tool_name": "AskUserQuestion", "tool_input": {"questions": questions}}, root)
+        got = decision(r.stdout)
+        yield got == want and not r.returncode, f"{str(got):5} Ask   {len(questions)} question(s) ({os.path.basename(root)})"
+    r = run("one_question.py", "not json", REPO)
+    yield not r.returncode and not r.stdout, "      Ask   input it can't read: goes on"
+
+
+def other_repo_cases():
+    """The gate can't check a PR in another repository: every way to ask for one gets the same advice, one that works."""
+    root, other = make_repo("gate-here", {}), make_repo("gate-there", {})
+    for cmd in ("gh pr create --repo a/b --title x", "gh pr create -R a/b", "GH_REPO=a/b gh pr create", f"cd {other} && gh pr create --title x"):
+        out = run("review_gate.py", {"cwd": root, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout
+        yield decision(out) == "deny" and "session started in that repository's folder" in out, f"deny  Gate  says what works: {cmd.replace(BASE, '')}"
 
 
 def format_cases():
@@ -910,6 +997,7 @@ def phase_cases():
         ({}, "intent"), ({"intent": draft}, "intent"), ({"intent": ok}, "intent ✓"), ({"spec": draft}, "spec"),
         ({"spec": ok}, "spec ✓"), ({"plan": draft}, "plan"), ({"plan": ok}, "build"), ({"verify": draft}, "verify"),
         ({"verify": ok}, "verify ✓"), ({"review": "# R\n\nPR: #9\n"}, "review"),
+        ({"review": "# R\n\nMerge approval: on GitHub, not enforced there (0 required), a person approves anyway, requested from @a on 2026-12-15\n"}, "approval"),
         ({"review": "# R\n\nApproved for merge by A on 2026-12-15\n"}, "done"),
         ({"verify": "# X\n\nStatus: re-approved by A on 2026-12-20 (in chat)\n"}, "done"),  # the likely slip
         ({"verify": "# X\n\nStatus: unattended, to be approved with the PR\n"}, "done"),  # a CI run did the stage
@@ -960,7 +1048,7 @@ def phase_cases():
     yield "[done] #37" in title("Write", {"file_path": "docs/work/37-due-date-filter/spec.md"}), \
         "      Title phase changed (relative path): set it"
     yield title("Edit", {"file_path": os.path.join(root, "src", "a.cs")}, sid="t2") == "", "      Title edit outside docs/work: nothing"
-    yield "[done] #37" in title("Bash", {"command": "sed -i 's/draft/approved/' x.md"}, sid="t3"), \
+    yield "[done] #37" in title("Bash", {"command": "sed -i 's/draft/approved/' docs/work/37-due-date-filter/spec.md"}, sid="t3"), \
         "      Title shell command (an edit with sed): set it"
     yield title("Bash", {"command": "git status"}, sid="t3") == "", "      Title shell command, same phase: nothing"
     yield title("Edit", {"file_path": spec}, sid="t5", env={"CLAUDE_CODE_ENTRYPOINT": "cli"}) == "", \
@@ -970,13 +1058,21 @@ def phase_cases():
     main_repo = make_repo("phase-main", {"sealedPaths": [SEALED]})
     ev = {"cwd": main_repo, "session_id": "t7", "tool_name": "Bash", "tool_input": {"command": "git checkout main"}}
     yield context(run("phase_title.py", ev, main_repo, desk).stdout) == "", "      Title no work item: title left alone"
-    def prompt(sid, env):
-        ev = {"cwd": root, "session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": "hi"}
+    def prompt(sid, env, text="continue"):
+        ev = {"cwd": root, "session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": text}
         out = run("phase_title.py", ev, root, env).stdout
         return json.loads(out)["hookSpecificOutput"] if out.strip() else {}
     got = prompt("t8", desk)
     yield got.get("hookEventName") == "UserPromptSubmit" and '"[done] #37 due-date-filter"' in got.get("additionalContext", ""), \
-        "      Title first prompt of a session: set it"
+        "      Title a session that continues the item: set it"
+    for i, text in enumerate(["hi", "please release 1.2", "continue #38", "what does #371 say?", "discontinue the old export"]):
+        yield prompt(f"else-{i}", desk, text) == {}, f"      Title the branch's item isn't what this is about: nothing ({text})"
+    for i, text in enumerate(["Continue", "ok, continue", "continue with #37", "please look at #37", "Go on"]):
+        yield prompt(f"it-{i}", desk, text) != {}, f"      Title about the branch's item: set it ({text})"
+    prompt("look", desk, "hi")
+    looking = [title("Bash", {"command": c}, sid="look") for c in ("git log", "cat docs/work/37-due-date-filter/spec.md", "git log --oneline | grep commit", "git show commit")]
+    yield looking == [""] * 4, "      Title a session that only looks around: nothing"
+    yield "[done] #37" in title("Bash", {"command": "git add -A && git commit -m x"}, sid="look"), "      Title ...until it commits to the item's branch"
     yield prompt("t8", desk) == {}, "      Title next prompt, same phase: nothing"
     yield prompt("t9", {"CLAUDE_CODE_ENTRYPOINT": "cli"}) == {}, "      Title prompt in a terminal: nothing"
     start = run("session_context.py", {"cwd": root, "source": "startup", "session_id": "t10"}, root, desk).stdout
@@ -1042,7 +1138,7 @@ def started_phase_cases():
 
     write(item, "intent.md", ok)
     write(item, "spec.md", ok)
-    yield typed("hi") == "[spec ✓] #44 pkg", "      Begin nothing started: from the files"
+    yield typed("continue") == "[spec ✓] #44 pkg", "      Begin nothing started: from the files"
     yield skill("sdlc:verify") == "", "      Begin a skill that isn't due: nothing"
     yield skill("other:plan-work") == "" and typed("/plan-work 44") == "", "      Begin another plugin's or an unprefixed skill: nothing"
     yield skill("sdlc:plan-work", agent_id="a1") == "" and bash() == "", "      Begin inside a subagent: nothing"
@@ -1148,10 +1244,22 @@ def intent_start_cases():
         return hook(sid, hook_event_name="PreToolUse", tool_name="Skill",
                     tool_input={"skill": "sdlc:intent", "args": args}, **extra)
 
-    def bash(sid="i1"):
-        return hook(sid, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "git status"})
+    def bash(sid="i1", command="git status"):
+        return hook(sid, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": command})
 
-    yield typed("/sdlc:intent") == "" and typed("/sdlc:intent export to csv") == "" and typed("/sdlc:intent 3 columns in the export") == "", "      Intent no number: waits for the file"
+    for i, (text, want) in enumerate([("/sdlc:intent", "[intent] new idea"), ("/sdlc:intent export to csv", "[intent] new idea"),
+                                      ("/sdlc:intent 3 columns in the export", "[intent] new idea"), ("/sdlc:retro", "[retro]"),
+                                      ("/sdlc:retro since 2026-12-01", "[retro]"), ("/sdlc:setup check", "[setup]"), ("/sdlc:maintenance", "")]):
+        yield typed(text, f"n{i}") == want and typed("an answer", f"n{i}") == "", f"      Start {text}: {want or 'nothing'}"
+    yield hook("n9", hook_event_name="PreToolUse", tool_name="Skill", tool_input={"skill": "sdlc:intent", "args": "export to csv"}) == "[intent] new idea", \
+        "      Start an idea, called by Claude"
+    fresh = {"cwd": BARE, "session_id": "n10", "hook_event_name": "UserPromptSubmit"}
+    out = [context(run("phase_title.py", {**fresh, "prompt": text}, BARE, desk).stdout) for text in ("hi", "/sdlc:intent 4", "/sdlc:setup")]
+    yield out[:2] == ["", ""] and '"[setup]"' in out[2], "      Start setup in a project that isn't set up: the only title there"
+    def phase_label(sid):
+        with open(os.path.join(ENV["CLAUDE_PLUGIN_DATA"], f"title-{sid}.json"), encoding="utf-8") as f:
+            return json.load(f).get("label")
+
     yield typed("/intent 37") == "", "      Intent an unprefixed skill: nothing"
     yield typed("/sdlc:intent 37", env={"CLAUDE_CODE_ENTRYPOINT": "cli"}) == "", "      Intent in a terminal: nothing"
     yield skill("37", "i2", agent_id="a1") == "", "      Intent inside a subagent: nothing"
@@ -1165,7 +1273,8 @@ def intent_start_cases():
     write(root, "docs/work/37-tabs/intent.md", ok)
     bash()
     typed("/sdlc:spec 37")
-    yield typed("/sdlc:intent 37") == "" and bash("i3") == "[spec] #37 tabs", "      Intent started again later: the files and a started spec win"
+    typed("continue", "i3")
+    yield typed("/sdlc:intent 37") == "" and phase_label("i3") == "[spec] #37 tabs", "      Intent started again later: the files and a started spec win"
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "item")
     git(root, "switch", "-q", "main")
@@ -1180,11 +1289,13 @@ def intent_start_cases():
     typed("/sdlc:spec 40", "i4")
     git(root, "switch", "-q", "40-new")
     yield bash("i4") == "[spec] #40 new", "      Begin typed with the number on the default branch: shown on the item's"
+    yield typed("hi", "i5") == "" and typed("/sdlc:intent", "i5") == "[spec] #40 new", "      Intent without a number on an item's branch: that item"
+    yield typed("/sdlc:intent 42: more detail", "i6") == "[intent] #42", "      Intent a number and more words: the issue"
     yield typed("/sdlc:intent 41", "i4") == "[intent] #41", "      Intent from another item's branch: the new issue"
     yield bash("i4") == "" and typed("an answer", "i4") == "", "      Intent ...and it stays while that item doesn't move"
     write(root, "docs/work/40-new/spec.md", draft)
     write(root, "docs/work/40-new/spec.md", ok)
-    yield bash("i4") == "[spec ✓] #40 new", "      Intent given up, the branch's item moves on: its title again"
+    yield bash("i4", "sed -i s/draft/approved/ docs/work/40-new/spec.md") == "[spec ✓] #40 new", "      Intent given up, the branch's item moves on: its title again"
     for name in ("plan.md", "verify.md"):
         write(root, f"docs/work/40-new/{name}", ok)
     write(root, "docs/work/40-new/review.md", "# R\n\nApproved for merge by A on 2026-12-22 (in chat)\n")
@@ -1240,6 +1351,69 @@ def small_change_cases():
     git(root, "commit", "-q", "--allow-empty", "-m", "It grew")
     write(root, "docs/work/37-typo/intent.md", "# X\n\nStatus: draft\n")
     yield step({**state, "branch": "37-typo-2"})["label"] == "[intent] #37 typo", "      Small it grew: the folder wins"
+
+
+def small_title_cases():
+    """A small change that began as an idea, one that a new session continues, and a branch that only starts with a number."""
+    root = make_repo("phase-small-title", {})
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "profile")
+    git(root, "update-ref", "refs/remotes/origin/main", "main")
+
+    def hook(sid, **event):
+        out = run("phase_title.py", {"cwd": root, "session_id": sid, **event}, root, {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}).stdout
+        got = re.search(r'"(\[.*?)"', context(out))
+        return got.group(1) if got else ""
+
+    def typed(sid, text):
+        return hook(sid, hook_event_name="UserPromptSubmit", prompt=text)
+
+    def shell(sid, *args):
+        git(root, *args)
+        return hook(sid, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": f"git {' '.join(args)}"})
+
+    yield typed("a", "/sdlc:intent the button has a typo") == "[intent] new idea", "      Small an idea"
+    yield shell("a", "switch", "-q", "-c", "52-button-typo") == "", "      Small ...its branch, no commit yet: still the idea"
+    yield shell("a", "commit", "-q", "--allow-empty", "-m", "Fix it") == "[small] #52 button-typo", "      Small ...its first commit"
+    yield typed("b", "hi") == "" and typed("b", "continue") == "[small] #52 button-typo", "      Small continued in a new session"
+    git(root, "switch", "-q", "main")
+    yield typed("c", "continue #52") == "", "      Small continued from the default branch: not there yet"
+    yield shell("c", "switch", "-q", "52-button-typo") == "[small] #52 button-typo", "      Small ...on its branch"
+    git(root, "switch", "-q", "main")
+    yield shell("d", "switch", "-q", "-c", "2024-cleanup") == "" and shell("d", "commit", "-q", "--allow-empty", "-m", "x") == "", \
+        "      Small a branch that only starts with a number: nothing"
+    # An item with a folder: a session about something else gets no title from the branch, one that switches to it does.
+    write(root, "docs/work/60-tags/intent.md", "# X\n\nStatus: draft\n")
+    git(root, "switch", "-q", "-c", "60-tags", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "intent")
+    yield typed("e", "release 1.2") == "" and typed("e", "/sdlc:setup check") == "[setup]" and typed("e", "yes") == "", "      Title setup on an item's branch: [setup], not the item"
+    def line(sid):
+        r = subprocess.run([os.path.join(BIN, "sdlc-statusline")], capture_output=True, text=True, timeout=30, env=ENV, input=json.dumps({"cwd": root, "session_id": sid}))
+        return re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).strip()
+
+    for i, (start, shown) in enumerate([("/sdlc:setup check", "[setup]"), ("/sdlc:retro", "[retro]"), ("/sdlc:intent an export", "[intent] new idea")]):
+        sid = f"s{i}"
+        yield typed(sid, start) == shown and line(sid) == "[intent] #60 tags", f"      Title {shown} on an item's branch: the status line still shows the item"
+        yield typed(sid, "yes") == "" and typed(sid, "continue") == "[intent] #60 tags" and line(sid) == "[intent] #60 tags", \
+            f"      Title ...and after {shown}, continue brings the item back"
+    git(root, "switch", "-q", "main")
+    yield typed("s9", "/sdlc:retro") == "[retro]" and line("s9") == "", "      Title [retro] on the default branch: nothing in the status line"
+    typed("f", "let's look at the open work")
+    yield shell("f", "switch", "-q", "60-tags") == "[intent] #60 tags", "      Title the session switches to the item's branch: set it"
+
+
+def approver_cases():
+    """The session is told the name for the approval lines."""
+    root = make_repo("approver", {})
+    def told():
+        return next((line for line in run("session_context.py", {"cwd": root, "source": "startup"}, root).stdout.splitlines() if "Approver" in line), "")
+    git(root, "config", "user.name", "Ada Example")
+    yield "Ada" in told() and "Example" not in told(), "      Start the approver: the first name in user.name"
+    git(root, "config", "sdlc.approver", "Grace H.")
+    yield "Grace H." in told() and "Ada" not in told(), "      Start the approver: sdlc.approver wins, as it is"
+    out = run("session_context.py", {"cwd": root, "source": "startup"}, root, {"SDLC_UNATTENDED": "1"}).stdout
+    yield "Approver" not in out, "      Start the approver: not in an unattended run"
 
 
 def same_label_cases():
@@ -1309,9 +1483,9 @@ def same_label_cases():
     yield step("merged and pulled", "[done] #37 tabs", **bash)
     yield step("the next intent", "[intent] #38", **typed("/sdlc:intent 38"))
     git(root, "switch", "-q", "37-tabs")
-    yield step("another item's branch", "[done] #37 tabs", **bash)
+    yield step("another item's branch", "[done] #37 tabs", **{**bash, "tool_input": {"command": "git switch 37-tabs"}})
     yield step("an intent from there", "[intent] #39", **typed("/sdlc:intent 39"))
-    yield step("another session, nothing started", "[done] #37 tabs", sid="other", **typed("hi"))
+    yield step("another session, nothing started", "[done] #37 tabs", sid="other", **typed("continue"))
 
 
 def team_phase_cases():
@@ -1420,7 +1594,7 @@ def gap_cases():
     yield "- PR #9 (open): Tags; closes #37 Tags" in out, "      Start the branch's PR named"
 
     known = {"ciCheck", "reviewCheck", "defaultBranch", "setup", "build", "test", "requiredApprovals", "lastPushApproval",
-             "commands", "marketplaceUrl", "pluginTag", "plugin", "cron", "checks",
+             "commands", "marketplaceUrl", "pluginTag", "plugin", "pluginFolder", "cron", "checks",
              "entityNumber", "description"}  # the last two: claude-code-action's own, in branch_name_template
     for path in sorted(glob.glob(os.path.join(PLUGIN, "templates", "**", "*"), recursive=True)):
         if not os.path.isfile(path):
@@ -1569,6 +1743,8 @@ def slow_stop_cases():
                             "tool_input": {"file_path": "a.py"}}, bare, env)
     got = stop(bare, sid="ng", **env)
     yield got not in (None, "crash") and got["decision"] == "block", "block Stop  no git, code edited: the tests run"
+    got = stop(bare, active=True, sid="ng", **env)
+    yield got not in (None, "crash") and "decision" not in got and "still red" in got["systemMessage"], "      Stop  no git, red again: a warning"
     out = run("session_context.py", {"cwd": bare, "source": "startup"}, bare, env).stdout
     yield "Not a git repository" in out, "      Start no git: says so"
 
@@ -1644,7 +1820,7 @@ def protected_name_cases():
         (root, "cp a -t src", "ask"), (root, "cp a --target-directory src", "ask"), (root, "cp src/a --target-directory=lib", None),
         (root, "cp -rt src a", "ask"), (root, "cp -t lib src/a", None), (root, "rsync -t a src/", "ask"), (root, "rsync -rt src/ lib", None),
         (tree, f"cp {root}/a \"$UNKNOWN_PLACE\"", None), (tree, f"cp {link}/a \"$UNKNOWN_PLACE\"", None),
-        (tree, f"cp {root}/src/a \"$UNKNOWN_PLACE\"", "ask"), (f"{root}/src", "cp a \"$UNKNOWN_PLACE\"", "ask"),
+        (tree, f"cp {root}/src/a \"$UNKNOWN_PLACE\"", None), (f"{root}/src", "cp a \"$UNKNOWN_PLACE\"", "ask"),
         (root, "cp a \"$UNKNOWN_PLACE\"", None), (root, f"cp {root}/a \"$UNKNOWN_PLACE\"", None),
         (root, "echo x > notes.md", None), (root, "rm a.tmp", None), (root, f"rm {root}/a.tmp", None), (root, "rm lib/src/a", None),
         (root, "rm src/a", "ask"), (root, f"rm {root}/src/a", "ask"), (root, "cd src && rm a", "ask"), (root, "rm /tmp/src/a", None),
@@ -1663,12 +1839,14 @@ def protected_name_cases():
         (root, "echo '" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "' > $OUT", None),  # in time
         (root, "(cd src && ls); touch lib/x", None), (root, "(cd lib && ls); rm src/a", "ask"), (root, "(cd src; rm a)", "ask"),
         (root, "sed -i 's/x/" + json.dumps([{"a": 1, "b": 2, "c": 3}] * 40, separators=(",", ":")) + "/' lib/a", None),  # in time
+        (root, "sed -i 's/" + "\\\\s" * 3000 + "/x/' lib/a", None),  # in time
         (root, "echo '" + " ".join(['{"a":1,"b":{"c":2,"d":3}}'] * 2000) + "' > $OUT", None),
         (root, "python3 -c 'run(\"ls > src/a\")'", "ask"), (root, "cd $D/src && rm a", "ask"),
         (root, "find . -path '*/src/*' -delete", "ask"), (root, "find . -name a -path './src/*' -exec rm {} +", "ask"),
         (root, "find . -regex '.*/src/.*' -delete", "ask"), (root, "find . -path '*/lib/*' -delete", None),
         (root, "find . -name '*.tmp' -delete", None), (root, "cd $D && rm a", None),
-        (root, "F=lib/$x; rm $F", None), (root, f"F={root}/lib/$x; rm $F", None), (root, "FILES='a.tmp b.tmp'; rm $FILES", None), (root, "cp src/a \"$UNKNOWN_PLACE\"", "ask"),
+        (root, "F=lib/$x; rm $F", None), (root, f"F={root}/lib/$x; rm $F", None), (root, "FILES='a.tmp b.tmp'; rm $FILES", None), (root, "cp src/a \"$UNKNOWN_PLACE\"", None),
+        (root, "mv src/a \"$UNKNOWN_PLACE\"", "ask"), (root, "sed -n 'w src/a' b", "ask"), (root, "sed -i 's/a$/b/' src/a", "ask"),
     ]:
         got = decision(run("guard_bash.py", {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
         yield got == want, f"{str(got):5} Prot  {cmd.replace(BASE, '')} (cwd {cwd.replace(BASE, '')})"
@@ -1697,7 +1875,11 @@ def spelling_cases():
     installed copy is always caught, reading from it never. In one process, since these are many."""
     sys.path.insert(0, HOOKS)
     import guard_bash
-    root = make_repo("spelling", {"protectedPaths": ["vendor"]})
+    root = make_repo("spelling", {"protectedPaths": ["vendor", ".envrc"]})
+    # After a bare -i such a word is a Mac's suffix or, on Linux, the file.
+    for cmd, want in [("sed 's/a/b/' -i .envrc", "ask"), ("sed -e 's/a/b/' -i .envrc", "ask"), ("sed -i .bak 's/a/b/' .envrc", "ask"), ("sed -i .bak 's/.envrc/b$/' a.md", None),
+                      ("sed 's/.envrc/b$/' -i .other", None)]:
+        yield decision(run("guard_bash.py", {"cwd": root, "tool_input": {"command": cmd}}, root).stdout) == want, f"{want}  Bash  {cmd}"
     copy = "~/.claude/plugins/cache/m/p"
     paths = ["vendor", "./vendor", "lib/../vendor", f"{root}/vendor", "$PWD/vendor", "${PWD}/vendor", "$(pwd)/vendor", "`pwd`/vendor",
              "$(git rev-parse --show-toplevel)/vendor", copy, copy.replace("~", "$HOME")]
@@ -1777,6 +1959,109 @@ def template_cases():
         yield bool(git(repo, "branch", "--list", "keep")), f"      Tmpl  git branch {args}: deletes nothing"
 
 
+def start_app_cases():
+    """What an @claude run starts the app with: the script and the profile that the workflow puts next to each other before Claude starts."""
+    import signal
+    import socket
+    folder = tempfile.mkdtemp()
+    script = os.path.join(folder, "start_app.py")
+    source = os.path.join(PLUGIN, "unattended", "start_app.py")
+    if os.path.exists(source):
+        shutil.copy(source, script)
+    repo = make_repo("start-app", {"app": {"start": "echo the checkout > started"}})
+
+    def free(number):  # by claiming it: a connection to a closed port can hang until its timeout
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", number))
+                return True
+            except OSError:
+                return False
+
+    port = next(p for p in range(20000, 30000, 7) if free(p) and free(p + 1))
+
+    def profile(**app):
+        with open(os.path.join(folder, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump({"app": app} if app else {}, f)
+
+    def start(*args):
+        return subprocess.run([sys.executable, script, *args], cwd=repo, capture_output=True, text=True, timeout=40, env={**ENV, "SDLC_START_WAIT": "8"})
+
+    # Not http.server: it looks up the machine's name before it answers, which can take long on a Mac.
+    write(repo, "serve.py", "import socket, sys, time\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
+          "s.bind(('127.0.0.1', int(sys.argv[1])))\ns.listen()\ntime.sleep(60)\n")
+    serve = f"echo $DATA {{port}} > started; exec {sys.executable} serve.py {{port}}"
+    profile(start=serve, env={"DATA": "{dataDir}/x.db"}, ports=f"{port}-{port + 50}")
+    pids, folders = [], set()
+    for number in ("1", "2"):
+        r = start(number)
+        got = _text(os.path.join(repo, "started")).split()
+        own = port + int(number) - 1
+        up = not free(own)
+        good = r.returncode == 0 and up and f"http://localhost:{own}" in r.stdout and got[1:] == [str(own)]
+        yield good, f"      App   instance {number}: started, and it goes on" + ("" if good else f" ({r.returncode}, {up}, {got}, {r.stdout + r.stderr!r})")
+        pids += re.findall(r"process (\d+)", r.stdout)
+        folders.add(os.path.dirname(got[0]) if got else "")
+    yield len(folders) == 2 and all(os.path.isdir(f) and not os.listdir(f) for f in folders), "      App   each has an empty data folder of its own"
+    yield start("1").returncode != 0, "      App   not a second time on the same port"
+    for pid in pids:
+        os.killpg(int(pid), signal.SIGTERM)
+    if os.path.exists(os.path.join(repo, "started")):
+        os.remove(os.path.join(repo, "started"))
+    for args in ([], ["3"], ["0"], ["1", "2"], ["echo x > started"], ["1; echo x > started"], ["--help"], ["01"]):
+        yield start(*args).returncode == 2 and not os.path.exists(os.path.join(repo, "started")), f"      App   arguments {args}: nothing starts"
+    with socket.socket(socket.AF_INET6) as other:  # an app that listens on ::1 only, as some do for "localhost"
+        try:
+            other.bind(("::1", port))
+            other.listen()
+        except OSError:
+            other = None  # no IPv6 here
+        if other:
+            profile(start="echo x > started; sleep 5", ports=f"{port}-{port + 50}")
+            r = start("1")
+            yield r.returncode == 1 and "in use" in r.stderr and not os.path.exists(os.path.join(repo, "started")), "      App   an app on the port over IPv6 only: in use"
+    profile(start="echo no such thing >&2; exit 3", ports=f"{port}-{port + 50}")
+    r = start("1")
+    yield r.returncode == 1 and "no such thing" in r.stdout + r.stderr, "      App   one that ends at once: its output"
+    profile()
+    r = start("1")
+    yield r.returncode == 1 and "app.start" in r.stderr and not os.path.exists(os.path.join(repo, "started")), "      App   no app on the default branch: the checkout's isn't used"
+
+    flow = _text(os.path.join(PLUGIN, "templates", "github", "claude.yml"))
+    rules = re.findall(r"Bash\(([^)]*start_app[^)]*)\)", flow)
+    place = "${{ runner.temp }}/sdlc/start_app.py"
+    yield rules == [f"python3 {place} 1", f"python3 {place} 2"], "      App   the workflow allows two exact commands, as python3 ..., not under a name of its own"
+    step = flow.partition("Get what starts the app")[2].partition("- name:")[0]
+    yield 'git show "refs/remotes/origin/$DEFAULT_BRANCH:.claude/sdlc.json"' in step and "github.event.repository.default_branch" in step \
+        and flow.index("Get what starts the app") < flow.index("anthropics/claude-code-action"), "      App   the profile comes from the default branch, before Claude starts"
+    told = run("unattended_context.py", {"cwd": repo, "source": "startup"}, repo, {"SDLC_UNATTENDED": "1", "RUNNER_TEMP": "/w/_temp"}).stdout
+    yield "`python3 /w/_temp/sdlc/start_app.py 1`" in told and len(told) < 10000, "      App   an unattended run is told the command as it is allowed"
+    others = [p for p in glob.glob(os.path.join(PLUGIN, "**", "*"), recursive=True) + [os.path.join(PLUGIN, "..", "..", ".claude", "settings.json")]
+              if os.path.isfile(p) and "__pycache__" not in p and re.search(r"Bash\([^)\n]*start_app", _text(p)) and not p.endswith(("claude.yml", "test_hooks.py"))]
+    yield not others, f"      App   nothing else allows it {others or ''}"
+
+
+def setup_text_cases():
+    """What /sdlc:setup writes and says fits the rest of the plugin."""
+    skill = _text(os.path.join(PLUGIN, "skills", "setup", "SKILL.md"))
+    ask = re.findall(r"`Bash\(([^)`]*)\)`", re.search(r"^- `permissions\.ask`:(.*?)(?:An older setup|^- `permissions\.deny`)", skill, re.S | re.M).group(1))
+    allow = re.findall(r"`Bash\(([^)`]*)\)`", re.search(r"^- `permissions\.allow`:(.*?)^- `permissions\.ask`", skill, re.S | re.M).group(1))
+    used = set()
+    for folder in ("skills", "rules", "agents"):
+        for path in glob.glob(os.path.join(PLUGIN, folder, "**", "*.md"), recursive=True):
+            used |= set(re.findall(r"`(gh repo (?!create|delete|edit|rename|\*)[a-z-]+)", _text(path)))
+    stopped = [c for c in used if any(c.startswith(rule.rstrip("* ")) for rule in ask)]
+    yield "gh repo view" in used and not stopped, f"      Setup its own ask rules don't stop what the skills read {stopped or ''}"
+    yield "gh repo view *" in allow and "gh api *" in ask and "gh run rerun --job *" in allow, "      Setup reading a repo is allowed, gh api asks"
+    own = os.path.join(PLUGIN, "..", "..", ".claude", "settings.json")  # in the plugin's own repo
+    rules = json.loads(_text(own) or "{}").get("permissions", {}).get("ask", [])
+    yield not os.path.exists(own) or {r[5:-1] for r in rules} == set(ask), "      Setup this repo has the same ask rules"
+    steps = re.findall(r"^\d\. \*\*(.+?)\*\*", re.search(r"^## The six steps(.*?)^## ", skill + "\n## ", re.S | re.M).group(1), re.M) if "## The six steps" in skill else []
+    front = os.path.join(PLUGIN, "..", "..", "README.md")
+    yield len(steps) == 6 and (not os.path.exists(front) or re.findall(r"^\d\. \*\*(.+?)\*\*", _text(front).split("/sdlc:setup\n```", 1)[1].split("**2. Start", 1)[0], re.M) == steps), \
+        "      Setup the README names the same six steps"
+
+
 def several_projects_cases():
     """A repo with two projects: one test command for both, whichever changed."""
     mark = os.path.join(BASE, "two-ran")
@@ -1814,7 +2099,7 @@ def package_cases():
             for h in group["hooks"]:
                 script = re.fullmatch(r'sh "\$\{CLAUDE_PLUGIN_ROOT\}/hooks/run\.sh" (\w+\.py)', h["command"]).group(1)
                 yield os.path.isfile(os.path.join(HOOKS, script)), f"      Pkg   {event}: {script} exists"
-                guard = event == "PreToolUse" and script not in ("code_changes.py", "phase_title.py")
+                guard = event == "PreToolUse" and script not in ("code_changes.py", "phase_title.py", "one_question.py")
                 yield (h.get("onFailure") == "block") == guard, f"      Pkg   {event}: {script} {'blocks' if guard else 'goes on'} when it fails"
     titled = {(e, g.get("matcher", "")) for e, gs in hooks.items() for g in gs for h in g["hooks"]
               if "phase_title.py" in h["command"]}
@@ -1825,6 +2110,8 @@ def package_cases():
     yield noticed == {("PreToolUse", "Bash"), ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit|Bash"),
                       ("PostToolUseFailure", "Bash")}, \
         "      Pkg   code_changes runs around shell commands and after edits"
+    asked = [h["command"] for g in hooks["PreToolUse"] if g["matcher"] == "AskUserQuestion" for h in g["hooks"]]
+    yield len(asked) == 1 and "one_question.py" in asked[0], "      Pkg   one_question runs on question boxes"
     start = " ".join(h["command"] for group in hooks["SessionStart"] for h in group["hooks"])
     yield "session_context.py" in start and "unattended_context.py" in start, "      Pkg   both SessionStart hooks are wired"
     yield hooks["SubagentStop"][0]["matcher"] == f"^{REVIEWER}$", "      Pkg   review_record matches the plugin's reviewer"
@@ -1874,9 +2161,9 @@ def package_cases():
 
 GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
-    [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
-    [started_phase_cases, reopened_verify_cases], [intent_start_cases, small_change_cases, same_label_cases], [team_phase_cases], [runner_cases],
-    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases], [several_projects_cases],
+    [question_cases, other_repo_cases], [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
+    [started_phase_cases, reopened_verify_cases], [intent_start_cases, small_change_cases, same_label_cases], [small_title_cases, approver_cases], [team_phase_cases], [runner_cases],
+    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases, setup_text_cases], [start_app_cases], [several_projects_cases],
 ]
 failures = 0
 with ThreadPoolExecutor(WORKERS) as groups:  # each group has its own repos; printed in order

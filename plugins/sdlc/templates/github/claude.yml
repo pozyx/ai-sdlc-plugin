@@ -2,10 +2,11 @@
 # process, with the pull request as the only gate (the plugin's unattended.md). /sdlc:setup fills it from the project
 # profile and installs it as .github/workflows/claude.yml, when the user wants it:
 # - {{setup}}: the steps that install the stack's toolchain and the project's dependencies.
-# - {{commands}}: the allow rules for the profile's commands (build, test, format, and app.start's command without its
-#   environment variables), e.g. Bash(npm test *),Bash(npm run build *).
+# - {{commands}}: the allow rules for the profile's commands, e.g. Bash(npm test *),Bash(npm run build *): build, test and
+#   format. Not app.start: the script below starts the app.
 # - {{marketplaceUrl}}, {{pluginTag}} and {{plugin}}: where the plugin comes from, e.g. https://github.com/<owner>/<repo>.git,
 #   its release v1.2.3, and sdlc@<marketplace>. It must be a git host the runner can read.
+# - {{pluginFolder}}: the plugin's folder in that repository, e.g. plugins/sdlc.
 # Without a web UI to check, the step "Install the browser tool", the --mcp-config line and mcp__chrome-devtools go.
 # Only these are filled in: ${{ ... }} is GitHub's own syntax, and the names in branch_name_template are the action's.
 # It needs the Claude GitHub app and the secret CLAUDE_CODE_OAUTH_TOKEN.
@@ -59,6 +60,16 @@ jobs:
       - name: Get the sdlc plugin
         run: git clone --quiet --depth 1 --branch '{{pluginTag}}' '{{marketplaceUrl}}' "$RUNNER_TEMP/sdlc-plugin"
 
+      # What the run starts the app with, for the smoke test: the plugin's script and the profile as it is on the default branch, not on
+      # a PR's. Both are put outside the working folder before Claude starts.
+      - name: Get what starts the app
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          mkdir "$RUNNER_TEMP/sdlc"
+          cp "$RUNNER_TEMP/sdlc-plugin/{{pluginFolder}}/unattended/start_app.py" "$RUNNER_TEMP/sdlc/"
+          git show "refs/remotes/origin/$DEFAULT_BRANCH:.claude/sdlc.json" > "$RUNNER_TEMP/sdlc/profile.json"
+
       - name: Run Claude Code
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -90,9 +101,11 @@ jobs:
           # The allow rules in .claude/settings.json don't count in a folder that nobody has marked as trusted, so the
           # commands every run needs are here. Not available: what needs someone in the chat, and merging or approving a PR.
           # Opus: the main model does most of the work, and nobody corrects it halfway. The plugin's agents name their own.
+          # The app is started with `python3 .../start_app.py`: keep the python3 in front. On a PR by someone without write access the
+          # action denies whatever starts with it, as it does the build and the tests; the script under another name would stay allowed.
           # The browser may open only the app on this machine (ws: is for its live connections), no other site.
           claude_args: >-
             --model opus
             --mcp-config '{"mcpServers":{"chrome-devtools":{"command":"chrome-devtools-mcp","args":["--headless","--isolated","--usageStatistics=false","--allowedUrlPattern","http://localhost:*/*","--allowedUrlPattern","ws://localhost:*/*"]}}}'
-            --allowedTools "mcp__chrome-devtools,Bash(ss -ltnp *),Bash(kill *),Bash(git worktree add *),Bash(git worktree remove *),Skill(sdlc:intent),Skill(sdlc:spec),Skill(sdlc:plan-work),Skill(sdlc:verify),Skill(sdlc:review-work),{{commands}},Bash(git status *),Bash(git diff *),Bash(git log *),Bash(git fetch origin *),Bash(git merge --no-edit *),Bash(git branch --show-current),Bash(git branch --list *),Bash(git branch -a),Bash(git branch -a --no-merged *),Bash(git rev-parse *),Bash(git show *),Bash(git merge-base *),Bash(git ls-files *),Bash(gh issue view *),Bash(gh pr view *),Bash(gh pr list *),Bash(gh pr checks *),Bash(gh pr create *),Bash(gh issue comment *)"
+            --allowedTools "mcp__chrome-devtools,Bash(ss -ltnp *),Bash(kill *),Bash(git worktree add *),Bash(git worktree remove *),Skill(sdlc:intent),Skill(sdlc:spec),Skill(sdlc:plan-work),Skill(sdlc:verify),Skill(sdlc:review-work),{{commands}},Bash(python3 ${{ runner.temp }}/sdlc/start_app.py 1),Bash(python3 ${{ runner.temp }}/sdlc/start_app.py 2),Bash(git status *),Bash(git diff *),Bash(git log *),Bash(git fetch origin *),Bash(git merge --no-edit *),Bash(git branch --show-current),Bash(git branch --list *),Bash(git branch -a),Bash(git branch -a --no-merged *),Bash(git rev-parse *),Bash(git show *),Bash(git merge-base *),Bash(git ls-files *),Bash(gh issue view *),Bash(gh pr view *),Bash(gh pr list *),Bash(gh pr checks *),Bash(gh pr create *),Bash(gh issue comment *)"
             --disallowedTools "EnterPlanMode,AskUserQuestion,Bash(gh pr merge *),Bash(gh pr review *)"

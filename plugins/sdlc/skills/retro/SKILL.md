@@ -33,6 +33,8 @@ gives is as good an outcome as adding.
    in the arguments, only the part in the period. Merged PRs: with a `review.md`, read the PR's comments only where that file points
    to something worth following up. Marked "(no review.md)" (small and urgent changes, undos): read its text and comments, `gh pr view <n> --json title,body` and
    `sdlc-pr-status <n> --now`, because what its reviews found is nowhere else.
+   **Records of past sessions** (transcripts that Claude Code keeps on this computer) are not part of the input. They can hold anything that was ever said or
+   shown. If one would really help, say which and what for, and read it only after a yes. The same for a tool that searches them.
 4. **Diagnose**, following [checklist.md](checklist.md). Every finding needs evidence (a file and line, a PR, a log line);
    a hunch without evidence goes in "Left open", not in the suggestions.
 5. **Suggest.** Rank by how much it would have saved or prevented, most important first. Each suggestion in a few lines:
@@ -72,7 +74,8 @@ gives is as good an outcome as adding.
      GitHub issues in the project are its product backlog, not process.
 9. **Write the record** `docs/retros/<today>.md` (with the branch's suffix, if any) from [template.md](template.md):
    period, inputs, every suggestion with the decision and the commit or issue, the memory triage, the user's view, and
-   what is left open. Commit it.
+   what is left open. **Quotes** from a session, a chat or a person are shown to the user word for word before the record is committed, and only what they agree
+   to stays; everyone who can read the repo can read the record. Prefer your own words. Commit it.
 10. **Review and PR.** If anything outside the review-free paths changed, run a fresh `sdlc:code-reviewer` before the PR
    (the review gate requires it). Then open the PR as usual. A retro needs no approval gate of its own: the user decided
    each suggestion, and the merge approval covers the whole.

@@ -50,8 +50,8 @@ taken, ask.
 ## Gates
 
 - On approval Claude writes the line itself: `Status: approved by <approver> on <date> (in chat)`, commits it with the
-  file, and goes on to the next stage only on "Approve and start …". `<approver>` is the first name of the person who approved (in a local session from
-  `git config user.name`), never a bot's name. The approver's responsibility for having read it is the same as with a
+  file, and goes on to the next stage only on "Approve and start …". `<approver>` is the name of the person who approved, never a bot's: in a local
+  session the one the session context gives (`git config sdlc.approver`, which `/sdlc:setup` asks for once; else the first name in git's user name), the same in every record. The approver's responsibility for having read it is the same as with a
   file edit. A re-approval writes the same line with the new date, never "re-approved" (the phase indicator reads it);
   what was re-checked, and for which commit, goes in the file's body (in `verify.md`, a row in its "Re-verification" section).
 - Where the gate is recorded: **where GitHub can record and enforce a gate, GitHub is the record; where it can't, an
@@ -70,7 +70,8 @@ taken, ask.
 - **Unattended runs** (`SDLC_UNATTENDED=1`, set by a CI workflow such as `@claude` on an issue): nobody is in the chat, so
   the stage files say `Status: unattended, to be approved with the PR`. That counts as approved for starting the next
   stage, also when a session takes the item over later. The gate is the PR: GitHub's Approve by the user, who isn't its
-  author (Claude is), so the merge follows the **team** path with 1 approval required, whatever the profile says. The
+  author (Claude is), so the merge follows the **team** path: one person approves, also when the profile
+  asks for none and GitHub therefore doesn't enforce it. The
   plugin's `unattended.md` has the details. Never use this status in a session with a user.
 - Verify gate: an approved `verify.md` means "checked, the PR can be opened". If the code changes after it, e.g. after
   `sdlc:code-reviewer` findings, the rows the change touches are redone and approved again before the PR, once, when

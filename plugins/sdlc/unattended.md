@@ -25,10 +25,12 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
   proof of the order, and the machine is thrown away at the end.
 - **Plan:** no plan mode. Write `plan.md` directly, and change no code before it is committed.
 - **Verify:** with browser tools, do the smoke test as the skill says. Start the app with
-  `<command> > <log file> 2>&1 &`, because background tasks are off, and stop it afterwards by the process that listens on its port (`ss -ltnp`; `$!` can be another one). A browser step you can't run gets the result "Not run (unattended)", never Pass.
+  `python3 ${RUNNER_TEMP}/sdlc/start_app.py 1`, exactly like this and as a command of its own. A control instance needs its worktree inside the project, or it is refused: `.claude/worktrees/control`, then
+  `cd .claude/worktrees/control && python3 ${RUNNER_TEMP}/sdlc/start_app.py 2`. The script starts `app.start`, as the default branch's profile has it, in the background with an empty data folder, waits until it answers, and prints the address, the process and the log. Stop it
+  afterwards by the process that listens on its port (`ss -ltnp`). If it is refused, most likely the PR is by someone without write access, whose code may not run here: the steps are "Not run", with the refusal's own words. A browser step you can't run gets the result "Not run (unattended)", never Pass.
   A row only the PR's CI can check gets "Left to CI: `<check name>` on the PR" and what it must show, never Pass and never
   "open until …": nobody edits the file after the merge. Only if that check really runs it; list it in the PR too. If a stage fails and you
-  can't fix it, stop as under "Unclear". Red tests hold the end of the run, so first take back the code that breaks
+  can't fix it, stop as under "Unclear". Never end the run on red tests: the hook sends it back only once for the same code. First take back the code that breaks
   them (by editing it: `git restore` and `git checkout -- <file>` ask first, and nobody can answer), or leave out the test and put it in the comment.
 - **Review:** run `sdlc:code-reviewer` in a fresh instance, with the neutral request from "Subagents". Fix real problems (a test first if one could catch it), then
   have the fix reviewed again; after three rounds, leave what remains open and say so. Waive mere suggestions and list
@@ -43,8 +45,9 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
 
 ## The pull request
 
-1. Finish `review.md` first, with the line `Merge approval: on GitHub, 1 required, requested from <who started the run>
-   on <date>`, and push. Leave out the PR's link and check results: a push only to add them would start the checks again.
+1. Finish `review.md` first, with the line `Merge approval: on GitHub, <n> required, requested from <who started the run>
+   on <date>`, and push. `<n>` is the profile's `github.requiredApprovals`. When that is 0 or missing: `Merge approval: on GitHub, not enforced there (0 required), a person approves
+   anyway, requested from …`. Leave out the PR's link and check results: a push only to add them would start the checks again.
 2. Open it yourself with `gh pr create --head <branch> --title "<title>" --reviewer <who started the run> --body-file <file>`,
    also if the run's prompt says to only link to
    a prefilled page. The body has "Closes #<n>" (an urgent fix: "Refs #<n>", because its issue stays open until users have it; "Closes" if `## Releases` says that nobody uses it yet and nothing is missing), then in this order: assumptions, what wasn't checked (e.g. browser
@@ -54,4 +57,9 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
 
 Asked on a PR to change something: that is the build stage. First update the spec,
 plan and product docs it changes, then test first, fix, a fresh `sdlc:code-reviewer` (no hook checks it here), the
-`verify.md` rows it touches, `review.md` (the `Reviewed:` commit, the findings), push to the same branch, and answer in a comment.
+`verify.md` rows it touches, `review.md` (the `Reviewed:` commit, the findings), push to the same branch, and answer in a comment. The comment also says:
+- **The checks may be waiting:** "GitHub may hold the checks after my push. Someone with write access starts them on this page, with **Approve workflows to run** near the merge button. That runs the
+  code, so read the change first. It isn't the approval of the PR."
+- **Further changes** are asked for here on the PR, not on the issue.
+- **About an earlier approval** only what the PR shows: read `gh pr view <n> --json reviews,headRefOid` first. Only if a person's `APPROVED` review is there, say that it was for an older commit. Otherwise
+  don't mention one.

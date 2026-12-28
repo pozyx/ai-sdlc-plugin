@@ -27,7 +27,7 @@ Say what is still open: work items without a merged PR, an open maintenance repo
 1. The live ruleset first (loosening before the PR, as in [ruleset.md](ruleset.md)): ask before the write and show the difference.
 2. On a new branch `remove-sdlc`: the files, the profile last. The guard asks before the workflow files and the profile. Commit, push and open
    a PR (ask first). It needs a review by `sdlc:code-reviewer` only if it changes something outside the review-free paths; the gate says so.
-3. After the merge: `git switch <default>` and `git pull`. Only then the user uninstalls the plugin, on each clone:
+3. After the merge: `git fetch origin <default>:<default>`, then `git switch <default>`. Only then the user uninstalls the plugin, on each clone:
    `claude plugin uninstall sdlc@<marketplace> --scope <scope>`, and `claude plugin marketplace remove <marketplace>` only if no project of theirs uses
    anything from it any more: it uninstalls all that came from it.
    Its data folder goes with it.

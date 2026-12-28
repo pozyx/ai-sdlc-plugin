@@ -32,11 +32,12 @@ also on the approvals of the stages. Two things they can't change: every merge n
 1. Follow the plan's steps in order. Tests first: `sdlc:test-writer` writes them from the spec's ACs; for a bug, a
    test that reproduces it, red before the fix.
 2. Commit the red tests **on their own**, before the code, so the history shows they came first. Do it in the same
-   turn as the code that makes them pass: the Stop hook won't let a turn end on red tests. A test added or changed after
+   turn as the code that makes them pass: the Stop hook sends a turn on red tests back. A test added or changed after
    that commit is run once against the code without the fix too, in a scratch copy; if that can't be done, `verify.md`
    says "not seen red" and why.
 3. Then the code, step by step. Update the product docs on the same branch when behaviour changes.
-4. Build and tests green (the profile's commands) before saying a step is done. Then `/sdlc:verify`.
+4. Build and tests green (the profile's commands) before saying a step is done. Then `/sdlc:verify`. When a test has to stay red for now, the hook lets the turn end after
+   a second red run of the same code, with a warning: say which test and why. Verify and the PR still need green tests.
 
 ## Subagents
 
@@ -56,9 +57,15 @@ also on the approvals of the stages. Two things they can't change: every merge n
 ## Questions
 
 Everywhere (skills, gates, findings, retros, conversation): **one question per message**, then wait for the answer
-before the next, so each can be discussed on its own. When several are coming, say how many and in what order (most
+before the next: its answer often settles a later one. A remark or a question back is no answer: discuss it, and the question stays open.
+A question box holds one question too (a hook refuses more). When several are coming, say how many and in what order (most
 important first, no cap): "1 of 5". Offer buttons when the answer has clear options, plain text when it's open. Once
 the rest are minor, offer "accept the rest as proposed".
+
+## Commands that ask
+
+What needs the user's permission (a push, a merge, a protected file) is a command of its own, not combined with writing files or committing, with a sentence before it: what it
+does and why. The user must be able to tell what they allow.
 
 ## Naming files
 
@@ -77,20 +84,21 @@ app's tool, or say where: the PR's **⋯** menu in the Changes card. For any oth
 After opening a PR or pushing to it, wait for its checks with **one** background command, `sdlc-pr-status <n>` (no
 scheduled wake-ups). It waits up to 15 minutes, then shows the checks, the logs of failed jobs and the PR's comments
 and reviews; `--now` skips the wait. It only reads, so it runs without a prompt. Run it with Auto-fix on too,
-which never reports green; a failure both report is handled once. Never wait for human reviewers: their comments arrive through Auto-fix or the user.
+which never reports green; a failure both report is handled once. If the review check failed only because "Claude posted no review of this push", start it again once, unasked:
+`gh run rerun --job <the job's number in the report>`; report a second failure. Never wait for human reviewers: their comments arrive through Auto-fix or the user.
 Use it instead of `gh api` calls or digging in logs. This deliberately overrides the app's "don't watch CI" default.
 
 ## After the merge
 
 A merge isn't always with the users yet. The project's CLAUDE.md says under `## Releases` how it gets there. After every merge, say in one line what is still
-needed, e.g. "Merged; users get it with the next release, which you start." Without that section: say that it's missing and that `/sdlc:setup` asks for it.
-Never release, tag or deploy anything unasked; how it's done is the project's own way. An urgent fix isn't finished before users have it (`other-ways.md`).
+needed, e.g. "Merged; users get it with the next release, which you start." If the app is running on this computer, add that it may need a restart. Without that section: say that it's missing and that `/sdlc:setup` asks for it.
+Never release, tag or deploy anything unasked; release notes are shown in full before you publish them, also after an earlier approval; how it's done is the project's own way. An urgent fix isn't finished before users have it (`other-ways.md`).
 
 ## Process ideas
 
 When something in the process gets in the way, or an idea to improve it comes up during any work, add one dated line
 to `docs/process-log.md` and carry on. The same for a remark the user makes about the process, marked with their name:
-nobody remembers it later. `/sdlc:retro` handles the lines later. Fix it now only if it blocks the work or
+nobody remembers it later. Tell the user in one line what you logged. `/sdlc:retro` handles the lines later. Fix it now only if it blocks the work or
 is unsafe.
 
 ## Context
