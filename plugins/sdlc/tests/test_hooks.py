@@ -1980,7 +1980,10 @@ def start_app_cases():
     def start(*args):
         return subprocess.run([sys.executable, script, *args], cwd=repo, capture_output=True, text=True, timeout=40, env={**ENV, "SDLC_START_WAIT": "8"})
 
-    serve = f"echo $DATA {{port}} > started; exec {sys.executable} -m http.server {{port}} --bind 127.0.0.1"
+    # Not http.server: it looks up the machine's name before it answers, which can take long on a Mac.
+    write(repo, "serve.py", "import socket, sys, time\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
+          "s.bind(('127.0.0.1', int(sys.argv[1])))\ns.listen()\ntime.sleep(60)\n")
+    serve = f"echo $DATA {{port}} > started; exec {sys.executable} serve.py {{port}}"
     profile(start=serve, env={"DATA": "{dataDir}/x.db"}, ports=f"{port}-{port + 50}")
     pids, folders = [], set()
     for number in ("1", "2"):
@@ -1988,7 +1991,8 @@ def start_app_cases():
         got = _text(os.path.join(repo, "started")).split()
         own = port + int(number) - 1
         up = not free(own)
-        yield r.returncode == 0 and up and f"http://localhost:{own}" in r.stdout and got[1:] == [str(own)], f"      App   instance {number}: started, and it goes on"
+        good = r.returncode == 0 and up and f"http://localhost:{own}" in r.stdout and got[1:] == [str(own)]
+        yield good, f"      App   instance {number}: started, and it goes on" + ("" if good else f" ({r.returncode}, {up}, {got}, {r.stdout + r.stderr!r})")
         pids += re.findall(r"process (\d+)", r.stdout)
         folders.add(os.path.dirname(got[0]) if got else "")
     yield len(folders) == 2 and all(os.path.isdir(f) and not os.listdir(f) for f in folders), "      App   each has an empty data folder of its own"
