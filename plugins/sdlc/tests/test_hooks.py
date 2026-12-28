@@ -1025,7 +1025,7 @@ def phase_cases():
     yield "[done] #37" in title("Write", {"file_path": "docs/work/37-due-date-filter/spec.md"}), \
         "      Title phase changed (relative path): set it"
     yield title("Edit", {"file_path": os.path.join(root, "src", "a.cs")}, sid="t2") == "", "      Title edit outside docs/work: nothing"
-    yield "[done] #37" in title("Bash", {"command": "sed -i 's/draft/approved/' x.md"}, sid="t3"), \
+    yield "[done] #37" in title("Bash", {"command": "sed -i 's/draft/approved/' docs/work/37-due-date-filter/spec.md"}, sid="t3"), \
         "      Title shell command (an edit with sed): set it"
     yield title("Bash", {"command": "git status"}, sid="t3") == "", "      Title shell command, same phase: nothing"
     yield title("Edit", {"file_path": spec}, sid="t5", env={"CLAUDE_CODE_ENTRYPOINT": "cli"}) == "", \
@@ -1035,13 +1035,20 @@ def phase_cases():
     main_repo = make_repo("phase-main", {"sealedPaths": [SEALED]})
     ev = {"cwd": main_repo, "session_id": "t7", "tool_name": "Bash", "tool_input": {"command": "git checkout main"}}
     yield context(run("phase_title.py", ev, main_repo, desk).stdout) == "", "      Title no work item: title left alone"
-    def prompt(sid, env):
-        ev = {"cwd": root, "session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": "hi"}
+    def prompt(sid, env, text="continue"):
+        ev = {"cwd": root, "session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": text}
         out = run("phase_title.py", ev, root, env).stdout
         return json.loads(out)["hookSpecificOutput"] if out.strip() else {}
     got = prompt("t8", desk)
     yield got.get("hookEventName") == "UserPromptSubmit" and '"[done] #37 due-date-filter"' in got.get("additionalContext", ""), \
-        "      Title first prompt of a session: set it"
+        "      Title a session that continues the item: set it"
+    for i, text in enumerate(["hi", "please release 1.2", "continue #38", "what does #371 say?", "discontinue the old export"]):
+        yield prompt(f"else-{i}", desk, text) == {}, f"      Title the branch's item isn't what this is about: nothing ({text})"
+    for i, text in enumerate(["Continue", "ok, continue", "continue with #37", "please look at #37", "Go on"]):
+        yield prompt(f"it-{i}", desk, text) != {}, f"      Title about the branch's item: set it ({text})"
+    looking = [title("Bash", {"command": c}, sid="look") for c in ("git log", "cat docs/work/37-due-date-filter/spec.md")]
+    yield looking == ["", ""], "      Title a session that only looks around: nothing"
+    yield "[done] #37" in title("Bash", {"command": "git add -A && git commit -m x"}, sid="look"), "      Title ...until it commits to the item's branch"
     yield prompt("t8", desk) == {}, "      Title next prompt, same phase: nothing"
     yield prompt("t9", {"CLAUDE_CODE_ENTRYPOINT": "cli"}) == {}, "      Title prompt in a terminal: nothing"
     start = run("session_context.py", {"cwd": root, "source": "startup", "session_id": "t10"}, root, desk).stdout
@@ -1216,7 +1223,19 @@ def intent_start_cases():
     def bash(sid="i1"):
         return hook(sid, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "git status"})
 
-    yield typed("/sdlc:intent") == "" and typed("/sdlc:intent export to csv") == "" and typed("/sdlc:intent 3 columns in the export") == "", "      Intent no number: waits for the file"
+    for i, (text, want) in enumerate([("/sdlc:intent", "[intent] new idea"), ("/sdlc:intent export to csv", "[intent] new idea"),
+                                      ("/sdlc:intent 3 columns in the export", "[intent] new idea"), ("/sdlc:retro", "[retro]"),
+                                      ("/sdlc:retro since 2026-12-01", "[retro]"), ("/sdlc:setup check", "[setup]"), ("/sdlc:maintenance", "")]):
+        yield typed(text, f"n{i}") == want and typed("an answer", f"n{i}") == "", f"      Start {text}: {want or 'nothing'}"
+    yield hook("n9", hook_event_name="PreToolUse", tool_name="Skill", tool_input={"skill": "sdlc:intent", "args": "export to csv"}) == "[intent] new idea", \
+        "      Start an idea, called by Claude"
+    fresh = {"cwd": BARE, "session_id": "n10", "hook_event_name": "UserPromptSubmit"}
+    out = [context(run("phase_title.py", {**fresh, "prompt": text}, BARE, desk).stdout) for text in ("hi", "/sdlc:intent 4", "/sdlc:setup")]
+    yield out[:2] == ["", ""] and '"[setup]"' in out[2], "      Start setup in a project that isn't set up: the only title there"
+    def phase_label(sid):
+        with open(os.path.join(ENV["CLAUDE_PLUGIN_DATA"], f"title-{sid}.json"), encoding="utf-8") as f:
+            return json.load(f).get("label")
+
     yield typed("/intent 37") == "", "      Intent an unprefixed skill: nothing"
     yield typed("/sdlc:intent 37", env={"CLAUDE_CODE_ENTRYPOINT": "cli"}) == "", "      Intent in a terminal: nothing"
     yield skill("37", "i2", agent_id="a1") == "", "      Intent inside a subagent: nothing"
@@ -1230,7 +1249,8 @@ def intent_start_cases():
     write(root, "docs/work/37-tabs/intent.md", ok)
     bash()
     typed("/sdlc:spec 37")
-    yield typed("/sdlc:intent 37") == "" and bash("i3") == "[spec] #37 tabs", "      Intent started again later: the files and a started spec win"
+    typed("continue", "i3")
+    yield typed("/sdlc:intent 37") == "" and phase_label("i3") == "[spec] #37 tabs", "      Intent started again later: the files and a started spec win"
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "item")
     git(root, "switch", "-q", "main")
@@ -1307,6 +1327,59 @@ def small_change_cases():
     yield step({**state, "branch": "37-typo-2"})["label"] == "[intent] #37 typo", "      Small it grew: the folder wins"
 
 
+def small_title_cases():
+    """A small change that began as an idea, one that a new session continues, and a branch that only starts with a number."""
+    root = make_repo("phase-small-title", {})
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "profile")
+    git(root, "update-ref", "refs/remotes/origin/main", "main")
+
+    def hook(sid, **event):
+        out = run("phase_title.py", {"cwd": root, "session_id": sid, **event}, root, {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}).stdout
+        got = re.search(r'"(\[.*?)"', context(out))
+        return got.group(1) if got else ""
+
+    def typed(sid, text):
+        return hook(sid, hook_event_name="UserPromptSubmit", prompt=text)
+
+    def shell(sid, *args):
+        git(root, *args)
+        return hook(sid, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": f"git {' '.join(args)}"})
+
+    yield typed("a", "/sdlc:intent the button has a typo") == "[intent] new idea", "      Small an idea"
+    yield shell("a", "switch", "-q", "-c", "52-button-typo") == "", "      Small ...its branch, no commit yet: still the idea"
+    yield shell("a", "commit", "-q", "--allow-empty", "-m", "Fix it") == "[small] #52 button-typo", "      Small ...its first commit"
+    yield typed("b", "hi") == "" and typed("b", "continue") == "[small] #52 button-typo", "      Small continued in a new session"
+    git(root, "switch", "-q", "main")
+    yield typed("c", "continue #52") == "", "      Small continued from the default branch: not there yet"
+    yield shell("c", "switch", "-q", "52-button-typo") == "[small] #52 button-typo", "      Small ...on its branch"
+    git(root, "switch", "-q", "main")
+    yield shell("d", "switch", "-q", "-c", "2024-cleanup") == "" and shell("d", "commit", "-q", "--allow-empty", "-m", "x") == "", \
+        "      Small a branch that only starts with a number: nothing"
+    # An item with a folder: a session about something else gets no title from the branch, one that switches to it does.
+    write(root, "docs/work/60-tags/intent.md", "# X\n\nStatus: draft\n")
+    git(root, "switch", "-q", "-c", "60-tags", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "intent")
+    yield typed("e", "release 1.2") == "" and typed("e", "/sdlc:setup check") == "[setup]" and typed("e", "yes") == "", "      Title setup on an item's branch: [setup], not the item"
+    git(root, "switch", "-q", "main")
+    typed("f", "let's look at the open work")
+    yield shell("f", "switch", "-q", "60-tags") == "[intent] #60 tags", "      Title the session switches to the item's branch: set it"
+
+
+def approver_cases():
+    """The session is told the name for the approval lines."""
+    root = make_repo("approver", {})
+    def told():
+        return next((line for line in run("session_context.py", {"cwd": root, "source": "startup"}, root).stdout.splitlines() if "Approver" in line), "")
+    git(root, "config", "user.name", "Ada Example")
+    yield "Ada" in told() and "Example" not in told(), "      Start the approver: the first name in user.name"
+    git(root, "config", "sdlc.approver", "Grace H.")
+    yield "Grace H." in told() and "Ada" not in told(), "      Start the approver: sdlc.approver wins, as it is"
+    out = run("session_context.py", {"cwd": root, "source": "startup"}, root, {"SDLC_UNATTENDED": "1"}).stdout
+    yield "Approver" not in out, "      Start the approver: not in an unattended run"
+
+
 def same_label_cases():
     """The title and the status line of one session show the same stage after every step."""
     root = make_repo("phase-same", {})
@@ -1376,7 +1449,7 @@ def same_label_cases():
     git(root, "switch", "-q", "37-tabs")
     yield step("another item's branch", "[done] #37 tabs", **bash)
     yield step("an intent from there", "[intent] #39", **typed("/sdlc:intent 39"))
-    yield step("another session, nothing started", "[done] #37 tabs", sid="other", **typed("hi"))
+    yield step("another session, nothing started", "[done] #37 tabs", sid="other", **typed("continue"))
 
 
 def team_phase_cases():
@@ -1946,7 +2019,7 @@ def package_cases():
 GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [question_cases, other_repo_cases], [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
-    [started_phase_cases, reopened_verify_cases], [intent_start_cases, small_change_cases, same_label_cases], [team_phase_cases], [runner_cases],
+    [started_phase_cases, reopened_verify_cases], [intent_start_cases, small_change_cases, same_label_cases], [small_title_cases, approver_cases], [team_phase_cases], [runner_cases],
     [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases], [several_projects_cases],
 ]
 failures = 0
