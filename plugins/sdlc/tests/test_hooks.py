@@ -784,7 +784,7 @@ def stop_cases():
     yield bool(got) and "decision" not in got and "still red" in got["systemMessage"] and count() == before + 1, \
         "      Stop  the same code red again: run once more, then the turn ends with a warning"
     got = stop()
-    yield bool(got) and "decision" not in got and "still red" in got["systemMessage"] and count() == before + 1, \
+    yield bool(got) and "decision" not in got and "was red" in got["systemMessage"] and count() == before + 1, \
         "      Stop  ...in later turns the warning, without another run"
     write(repo, "src/a.cs", "c")
     got = stop(active=True)
@@ -1064,8 +1064,8 @@ def phase_cases():
     for i, text in enumerate(["Continue", "ok, continue", "continue with #37", "please look at #37", "Go on"]):
         yield prompt(f"it-{i}", desk, text) != {}, f"      Title about the branch's item: set it ({text})"
     prompt("look", desk, "hi")
-    looking = [title("Bash", {"command": c}, sid="look") for c in ("git log", "cat docs/work/37-due-date-filter/spec.md")]
-    yield looking == ["", ""], "      Title a session that only looks around: nothing"
+    looking = [title("Bash", {"command": c}, sid="look") for c in ("git log", "cat docs/work/37-due-date-filter/spec.md", "git log --oneline | grep commit", "git show commit")]
+    yield looking == [""] * 4, "      Title a session that only looks around: nothing"
     yield "[done] #37" in title("Bash", {"command": "git add -A && git commit -m x"}, sid="look"), "      Title ...until it commits to the item's branch"
     yield prompt("t8", desk) == {}, "      Title next prompt, same phase: nothing"
     yield prompt("t9", {"CLAUDE_CODE_ENTRYPOINT": "cli"}) == {}, "      Title prompt in a terminal: nothing"
@@ -1283,6 +1283,8 @@ def intent_start_cases():
     typed("/sdlc:spec 40", "i4")
     git(root, "switch", "-q", "40-new")
     yield bash("i4") == "[spec] #40 new", "      Begin typed with the number on the default branch: shown on the item's"
+    yield typed("hi", "i5") == "" and typed("/sdlc:intent", "i5") == "[spec] #40 new", "      Intent without a number on an item's branch: that item"
+    yield typed("/sdlc:intent 42: more detail", "i6") == "[intent] #42", "      Intent a number and more words: the issue"
     yield typed("/sdlc:intent 41", "i4") == "[intent] #41", "      Intent from another item's branch: the new issue"
     yield bash("i4") == "" and typed("an answer", "i4") == "", "      Intent ...and it stays while that item doesn't move"
     write(root, "docs/work/40-new/spec.md", draft)
