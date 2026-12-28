@@ -44,8 +44,9 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
 
 ## The pull request
 
-1. Finish `review.md` first, with the line `Merge approval: on GitHub, 1 required, requested from <who started the run>
-   on <date>`, and push. Leave out the PR's link and check results: a push only to add them would start the checks again.
+1. Finish `review.md` first, with the line `Merge approval: on GitHub, <n> required, requested from <who started the run>
+   on <date>`, and push. `<n>` is the profile's `github.requiredApprovals`. When that is 0 or missing: `Merge approval: on GitHub, not enforced there (0 required), a person approves
+   anyway, requested from …`. Leave out the PR's link and check results: a push only to add them would start the checks again.
 2. Open it yourself with `gh pr create --head <branch> --title "<title>" --reviewer <who started the run> --body-file <file>`,
    also if the run's prompt says to only link to
    a prefilled page. The body has "Closes #<n>" (an urgent fix: "Refs #<n>", because its issue stays open until users have it; "Closes" if `## Releases` says that nobody uses it yet and nothing is missing), then in this order: assumptions, what wasn't checked (e.g. browser
@@ -55,4 +56,9 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
 
 Asked on a PR to change something: that is the build stage. First update the spec,
 plan and product docs it changes, then test first, fix, a fresh `sdlc:code-reviewer` (no hook checks it here), the
-`verify.md` rows it touches, `review.md` (the `Reviewed:` commit, the findings), push to the same branch, and answer in a comment.
+`verify.md` rows it touches, `review.md` (the `Reviewed:` commit, the findings), push to the same branch, and answer in a comment. The comment also says:
+- **The checks may be waiting:** "GitHub may hold the checks after my push. Someone with write access starts them on this page, with **Approve workflows to run** near the merge button. That runs the
+  code, so read the change first. It isn't the approval of the PR."
+- **Further changes** are asked for here on the PR, not on the issue.
+- **About an earlier approval** only what the PR shows: read `gh pr view <n> --json reviews,headRefOid` first. Only if a person's `APPROVED` review is there, say that it was for an older commit. Otherwise
+  don't mention one.

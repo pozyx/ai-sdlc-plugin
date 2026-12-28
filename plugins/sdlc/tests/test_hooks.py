@@ -991,6 +991,7 @@ def phase_cases():
         ({}, "intent"), ({"intent": draft}, "intent"), ({"intent": ok}, "intent ✓"), ({"spec": draft}, "spec"),
         ({"spec": ok}, "spec ✓"), ({"plan": draft}, "plan"), ({"plan": ok}, "build"), ({"verify": draft}, "verify"),
         ({"verify": ok}, "verify ✓"), ({"review": "# R\n\nPR: #9\n"}, "review"),
+        ({"review": "# R\n\nMerge approval: on GitHub, not enforced there (0 required), a person approves anyway, requested from @a on 2026-12-15\n"}, "approval"),
         ({"review": "# R\n\nApproved for merge by A on 2026-12-15\n"}, "done"),
         ({"verify": "# X\n\nStatus: re-approved by A on 2026-12-20 (in chat)\n"}, "done"),  # the likely slip
         ({"verify": "# X\n\nStatus: unattended, to be approved with the PR\n"}, "done"),  # a CI run did the stage
