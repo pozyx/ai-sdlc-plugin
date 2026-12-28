@@ -1382,7 +1382,17 @@ def small_title_cases():
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "intent")
     yield typed("e", "release 1.2") == "" and typed("e", "/sdlc:setup check") == "[setup]" and typed("e", "yes") == "", "      Title setup on an item's branch: [setup], not the item"
+    def line(sid):
+        r = subprocess.run([os.path.join(BIN, "sdlc-statusline")], capture_output=True, text=True, timeout=30, env=ENV, input=json.dumps({"cwd": root, "session_id": sid}))
+        return re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).strip()
+
+    for i, (start, shown) in enumerate([("/sdlc:setup check", "[setup]"), ("/sdlc:retro", "[retro]"), ("/sdlc:intent an export", "[intent] new idea")]):
+        sid = f"s{i}"
+        yield typed(sid, start) == shown and line(sid) == "[intent] #60 tags", f"      Title {shown} on an item's branch: the status line still shows the item"
+        yield typed(sid, "yes") == "" and typed(sid, "continue") == "[intent] #60 tags" and line(sid) == "[intent] #60 tags", \
+            f"      Title ...and after {shown}, continue brings the item back"
     git(root, "switch", "-q", "main")
+    yield typed("s9", "/sdlc:retro") == "[retro]" and line("s9") == "", "      Title [retro] on the default branch: nothing in the status line"
     typed("f", "let's look at the open work")
     yield shell("f", "switch", "-q", "60-tags") == "[intent] #60 tags", "      Title the session switches to the item's branch: set it"
 
