@@ -381,12 +381,15 @@ offline() { echo 'Post "https://api.github.com/graphql": dial tcp: i/o timeout' 
 [[ $FAKE_GH_MODE == noinline && "$*" == *pulls/7/comments* ]] && offline
 [[ $FAKE_GH_MODE == noruns && "$*" == *actions/runs* ]] && offline
 [[ $FAKE_GH_MODE == norights && "$*" == *actions/runs* ]] && { echo "gh: Resource not accessible (HTTP 403)" >&2; exit 1; }
+[[ $FAKE_GH_MODE == ratelimit && "$*" == *actions/runs* ]] && { echo "gh: API rate limit exceeded (HTTP 403)" >&2; exit 1; }
+[[ $FAKE_GH_MODE == nohead && "$*" == *headRefOid* ]] && offline
+if [[ $FAKE_GH_MODE == retryheld && "$*" == *actions/runs* && ! -e "$FAKE_GH_STATE" ]]; then touch "$FAKE_GH_STATE"; offline; fi
 [[ $FAKE_GH_MODE == nologs && "$1 $2" == "pr checks" && " $* " == *" --json "* ]] && offline
 case "$1 $2" in
   "pr checks")
     if [[ " $* " == *" --json "* ]]; then [[ $FAKE_GH_MODE == fail ]] && echo 222; exit 0; fi
     case $FAKE_GH_MODE in
-      green|partheld) printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0 ;;
+      green|partheld|retryheld|ratelimit|nohead) printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0 ;;
       fail|nologs) printf 'build\tfail\t1s\thttps://x/job/222\t\n'; exit 1 ;;
       mixed)  # one failed at once, another is pending for a few calls
         n=$(cat "$FAKE_GH_STATE" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_GH_STATE"
@@ -458,6 +461,8 @@ def script_cases():
         ("noinline", ["7"], 2, "GitHub can't be reached"),
         ("noruns", ["7"], 2, "GitHub can't be reached"),  # green, but not known whether GitHub holds others
         ("norights", ["7"], 0, "Review text"),  # GitHub answered: this token may not read the runs
+        ("ratelimit", ["7"], 2, "GitHub can't be reached"), ("nohead", ["7"], 2, "GitHub can't be reached"),
+        ("retryheld", ["7"], 2, "Approve workflows to run"),  # the first question about held checks fails, the second doesn't
         ("nologs", ["7"], 1, "GitHub can't be reached"),  # a failed check stays one, also without its log
         ("gone", ["7"], 2, "No checks listed"), ("laterheld", ["7"], 2, "Approve workflows to run"),
         ("nopr", ["7"], 2, "Could not resolve to a PullRequest"),
