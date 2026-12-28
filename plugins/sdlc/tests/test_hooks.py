@@ -189,7 +189,33 @@ BASH = [
     ("find ~/.claude/plugins/cache -name x -delete", "deny"), ("find ~ -path '*/.claude/plugins/cache/*' -delete", "deny"),
     ("find . -path './.github/workflows/*' -delete", "ask"), ("find . -path '*/.github/workflows/*' -exec rm {} +", "ask"),
     ("find . -path '*/.github/workflows/*' -exec grep x {} +", None), ("find ~/.claude/plugins/cache -name x -exec rm {} +", "deny"),
-    ("cp ~/.claude/plugins/cache/m/a $UNKNOWN_PLACE/a", "ask"),  # can't tell where it goes
+    # Can't tell where it goes: of a copy only the target counts, of anything else every name in the command.
+    ("cp ~/.claude/plugins/cache/m/a $UNKNOWN_PLACE/a", None), ("mv ~/.claude/plugins/cache/m/a $UNKNOWN_PLACE/a", "deny"),
+    ("ls ~/.claude/plugins/cache/m; cp a $UNKNOWN_PLACE/a", "ask"),
+    # The everyday commands at a gate: the approval is recorded with sed, and the next template is read. `$` in what sed replaces is no path.
+    ("sed -i 's/^Status: draft$/Status: approved by A on 2026-12-28 (in chat)/' docs/work/4-tags/spec.md && cat ~/.claude/plugins/cache/m/sdlc/1/skills/plan-work/template.md", None),
+    ("sed -i '' 's/^Status: draft$/Status: approved/' docs/work/4-tags/spec.md && cat ~/.claude/plugins/cache/m/sdlc/1/x.md", None),
+    ("sed -i.bak -e 's/draft$/approved/' -e '$d' docs/work/4-tags/spec.md; cat ~/.claude/plugins/cache/m/sdlc/1/x.md", None),
+    ("sed -i 's/draft$/approved/' docs/work/4-tags/plan.md && git add docs/work/4-tags && git commit -m 'Plan approved' && cat ~/.claude/plugins/cache/m/sdlc/1/x.md", None),
+    ("sed -i \"s/^Status: draft/Status: approved on $(date +%F)/\" docs/work/4-tags/spec.md && cat ~/.claude/plugins/cache/m/sdlc/1/x.md", None),
+    ("sed -i 's/on: push$/on: x/' .github/workflows/ci.yml", "ask"), ("sed -i -e 's/a$/b/' -- .github/workflows/ci.yml", "ask"),
+    ("sed -i '' 's/a$/b/' .github/workflows/ci.yml", "ask"), ("sed -i 's/a$/b/' ~/.claude/plugins/cache/m/x", "deny"), ("sed -Ei 's/a$/b/' src/Generated/a.cs", "ask"),
+    ("sed -i 's/a/b/' $F; cat .github/workflows/ci.yml", "ask"),
+    # sed's own `w` writes a file, with or without -i.
+    ("sed -i 's/a/b/w src/Generated/a.cs' notes.md", "ask"), ("sed -n 's/a/b/gw src/Generated/a.cs' notes.md", "ask"), ("sed -n '/a/w .github/workflows/ci.yml' notes.md", "ask"),
+    ("sed -n -e '/^x$/,$ w src/Generated/a.cs' notes.md", "ask"), ("sed -n 'w src/Generated/a.cs' notes.md", "ask"), ("sed -n '/a/w /tmp/x' src/Generated/a.cs", None),
+    ("sed -n 's/a/b/w ~/.claude/plugins/cache/m/x' notes.md", "deny"),
+    # A copy into a scratch folder, protected files among what is copied.
+    ("S=$(mktemp -d) && cp -r src/Generated \"$S/\"", None), ("S=`mktemp -d`; cp -r src/Generated .github/workflows $S", None),
+    ("S=$(mktemp -d /tmp/try.XXXXXX); cp -r src/Generated $S; rm $S/src/Generated/a.cs", None), ("cp -r src/Generated $SCRATCH/", None),
+    ("S=$(mktemp -d); cd $S && cp -r src/Generated . && touch a", None), ("S=\"$(mktemp -d -t try)\"; rsync -a --exclude node_modules ./ $S/ && cat src/Generated/a.cs", None),
+    ("S=$(mktemp -d); cp -r src/Generated $S/ && echo x > $S/notes", None), ("install -m 644 src/Generated/a.cs $D/a.cs", None),
+    ("S=$(mktemp -d); cp $S/a.cs src/Generated/a.cs", "ask"), ("cp -t src/Generated a.cs", "ask"), ("cp -t src/Generated $S/a.cs", "ask"),
+    ("S=$(mktemp -d); S=src/Generated; cp a.cs $S/", "ask"), ("S=/tmp/x; S=.github/workflows; cp ci.yml $S", "ask"),
+    ("S=$(mktemp -d src/Generated/XXXX); cp a $S/", "ask"), ("S=src/Generated; cp a.cs $S/", "ask"), ("cp a.cs $S/src/Generated/", "ask"),
+    ("cp src/Generated/a.cs /tmp/x; echo x > $OUT", "ask"),
+    # Verify throws its scratch checkout away, it doesn't undo the change in it.
+    ("git worktree remove --force /tmp/x/control", None),
     ("rm -r tmp && cd .github/workflows && ls", None), ("cd .github/workflows && rm ci.yml", "ask"),  # only an earlier cd counts
     # Names count as whole path segments.
     ("echo x > src/GeneratedNot/a.cs", None), ("echo x > docs/.github/workflows-notes.md", None),
@@ -296,6 +322,13 @@ def guard_cases():
     for root, cmd, want in BASH_PROFILES:
         got = decision(run("guard_bash.py", {"cwd": root, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
         yield got == want, f"{str(got):5} Bash  ({os.path.basename(root)} profile) {cmd}"
+    # The question says which path it is about, and in what place the guard can't tell where the command writes.
+    for cmd, wanted in [("cd .github/workflows && echo x > ci.yml", [".github/workflows/ci.yml", "secrets"]), ("rm src/Generated/a.cs", ["src/Generated/a.cs", "protectedPaths"]),
+                        ("F=src/Generated/a.cs; rm $F", ["src/Generated/a.cs"]), ("ls src/Generated; echo x > $OUT", ["src/Generated", "$OUT"]),
+                        ("echo x > ~/.claude/plugins/cache/m/x", [".claude/plugins/cache/m/x"]), ("ls ~/.claude/plugins/cache/m; rm $F", [".claude/plugins/cache/m", "$F"])]:
+        out = run("guard_bash.py", {"cwd": REPO, "tool_name": "Bash", "tool_input": {"command": cmd}}, REPO).stdout
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out.strip() else ""
+        yield all(w in reason for w in wanted), f"      Bash  the reason names {' and '.join(wanted)}: {cmd}"
     for tool, tool_input, want in SEARCH:
         got = decision(run("protect_paths.py", {"cwd": SEARCH_REPO, "tool_name": tool, "tool_input": tool_input}, SEARCH_REPO).stdout)
         yield got == want, f"{str(got):5} {tool:5} (sealed data/private) {json.dumps(tool_input)}"
@@ -1644,7 +1677,7 @@ def protected_name_cases():
         (root, "cp a -t src", "ask"), (root, "cp a --target-directory src", "ask"), (root, "cp src/a --target-directory=lib", None),
         (root, "cp -rt src a", "ask"), (root, "cp -t lib src/a", None), (root, "rsync -t a src/", "ask"), (root, "rsync -rt src/ lib", None),
         (tree, f"cp {root}/a \"$UNKNOWN_PLACE\"", None), (tree, f"cp {link}/a \"$UNKNOWN_PLACE\"", None),
-        (tree, f"cp {root}/src/a \"$UNKNOWN_PLACE\"", "ask"), (f"{root}/src", "cp a \"$UNKNOWN_PLACE\"", "ask"),
+        (tree, f"cp {root}/src/a \"$UNKNOWN_PLACE\"", None), (f"{root}/src", "cp a \"$UNKNOWN_PLACE\"", "ask"),
         (root, "cp a \"$UNKNOWN_PLACE\"", None), (root, f"cp {root}/a \"$UNKNOWN_PLACE\"", None),
         (root, "echo x > notes.md", None), (root, "rm a.tmp", None), (root, f"rm {root}/a.tmp", None), (root, "rm lib/src/a", None),
         (root, "rm src/a", "ask"), (root, f"rm {root}/src/a", "ask"), (root, "cd src && rm a", "ask"), (root, "rm /tmp/src/a", None),
@@ -1668,7 +1701,8 @@ def protected_name_cases():
         (root, "find . -path '*/src/*' -delete", "ask"), (root, "find . -name a -path './src/*' -exec rm {} +", "ask"),
         (root, "find . -regex '.*/src/.*' -delete", "ask"), (root, "find . -path '*/lib/*' -delete", None),
         (root, "find . -name '*.tmp' -delete", None), (root, "cd $D && rm a", None),
-        (root, "F=lib/$x; rm $F", None), (root, f"F={root}/lib/$x; rm $F", None), (root, "FILES='a.tmp b.tmp'; rm $FILES", None), (root, "cp src/a \"$UNKNOWN_PLACE\"", "ask"),
+        (root, "F=lib/$x; rm $F", None), (root, f"F={root}/lib/$x; rm $F", None), (root, "FILES='a.tmp b.tmp'; rm $FILES", None), (root, "cp src/a \"$UNKNOWN_PLACE\"", None),
+        (root, "mv src/a \"$UNKNOWN_PLACE\"", "ask"), (root, "sed -n 'w src/a' b", "ask"), (root, "sed -i 's/a$/b/' src/a", "ask"),
     ]:
         got = decision(run("guard_bash.py", {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": cmd}}, root).stdout)
         yield got == want, f"{str(got):5} Prot  {cmd.replace(BASE, '')} (cwd {cwd.replace(BASE, '')})"
