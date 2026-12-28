@@ -2026,7 +2026,7 @@ def start_app_cases():
     told = run("unattended_context.py", {"cwd": repo, "source": "startup"}, repo, {"SDLC_UNATTENDED": "1", "RUNNER_TEMP": "/w/_temp"}).stdout
     yield "`python3 /w/_temp/sdlc/start_app.py 1`" in told and len(told) < 10000, "      App   an unattended run is told the command as it is allowed"
     others = [p for p in glob.glob(os.path.join(PLUGIN, "**", "*"), recursive=True) + [os.path.join(PLUGIN, "..", "..", ".claude", "settings.json")]
-              if os.path.isfile(p) and re.search(r"Bash\([^)\n]*start_app", _text(p)) and not p.endswith(("claude.yml", "test_hooks.py"))]
+              if os.path.isfile(p) and "__pycache__" not in p and re.search(r"Bash\([^)\n]*start_app", _text(p)) and not p.endswith(("claude.yml", "test_hooks.py"))]
     yield not others, f"      App   nothing else allows it {others or ''}"
 
 
