@@ -375,6 +375,9 @@ def worktree_cases():
 
 FAKE_GH = r"""#!/usr/bin/env bash
 # Fake gh for the bin/ scripts. FAKE_GH_MODE picks what `gh pr checks` says; everything else is canned.
+offline() { echo 'Post "https://api.github.com/graphql": dial tcp: i/o timeout' >&2; exit 1; }
+[[ $FAKE_GH_MODE == down ]] && offline
+[[ $FAKE_GH_MODE == nocomments && "$1 $2" == "pr view" && " $* " == *comments* ]] && offline
 case "$1 $2" in
   "pr checks")
     if [[ " $* " == *" --json "* ]]; then [[ $FAKE_GH_MODE == fail ]] && echo 222; exit 0; fi
@@ -390,6 +393,17 @@ case "$1 $2" in
         n=$(cat "$FAKE_GH_STATE" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_GH_STATE"
         (( n >= 4 )) && { printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0; }
         printf 'build\tpass\t1s\thttps://x/job/111\t\nreview\tpending\t0\thttps://x/job/444\t\n'; exit 8 ;;
+      flaky|cutoff|once)  # a call fails: the third, while a check is pending; every one from the third on; only the first
+        n=$(cat "$FAKE_GH_STATE" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_GH_STATE"
+        case $FAKE_GH_MODE in
+          flaky) (( n == 2 )) && offline ;;
+          cutoff) (( n >= 2 )) && offline ;;
+          once) (( n == 0 )) && offline ;;
+        esac
+        [[ $FAKE_GH_MODE == once ]] || (( n >= 4 )) && { printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0; }
+        printf 'build\tpending\t0\thttps://x/job/333\t\n'; exit 8 ;;
+      nocomments) printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0 ;;
+      nopr) echo "GraphQL: Could not resolve to a PullRequest with the number of 7. (repository.pullRequest)" >&2; exit 1 ;;
       nochecks|held) echo "no checks reported on the 'b' branch" >&2; exit 1 ;;
       noauth) echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4 ;;
     esac ;;
@@ -429,10 +443,16 @@ def script_cases():
         ("noauth", ["7"], 2, "gh auth login"), ("green", ["x"], 2, "usage"),
         ("mixed", ["7"], 1, "review\tpass"),  # one failed: still waits for the others
         ("late", ["7"], 0, "Review text"),  # waits again for a check that registered late
+        ("flaky", ["7"], 0, "Review text"),  # one call fails while a check is pending: asks again
+        ("cutoff", ["7"], 2, "GitHub can't be reached"),  # not a failed check, and not "nothing pending"
+        ("once", ["7"], 0, "Review text"), ("once", ["7", "--now"], 0, "Review text"),
+        ("down", ["7"], 2, "GitHub can't be reached"), ("down", ["7", "--now"], 2, "GitHub can't be reached"),
+        ("nocomments", ["7"], 2, "GitHub can't be reached"),  # all green, but the last calls fail
+        ("nopr", ["7"], 2, "Could not resolve to a PullRequest"),
     ]:
         if os.path.exists(state):
             os.remove(state)
-        budget = {"PR_STATUS_TIMEOUT": "20"} if mode in ("late", "mixed") else {}  # room on a slow runner
+        budget = {"PR_STATUS_TIMEOUT": "20"} if mode in ("late", "mixed", "flaky") else {}  # room on a slow runner
         r = subprocess.run([os.path.join(BIN, "sdlc-pr-status"), *args], capture_output=True, text=True, timeout=30,
                            env={**env, "FAKE_GH_MODE": mode, **budget})
         out = r.stdout + r.stderr
