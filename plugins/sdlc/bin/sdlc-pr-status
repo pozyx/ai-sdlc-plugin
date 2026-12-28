@@ -35,13 +35,15 @@ try() {
 
 # After a bot (e.g. Claude in a workflow) pushed to a PR, GitHub can hold its runs until someone allows them. `gh pr checks`
 # then says only "no checks reported". If that's the case here, say what to do and stop: waiting won't help.
-# Sets `incomplete` when GitHub can't be asked. A refusal (HTTP 4xx, e.g. a token that may not read the runs) is an answer.
+# Sets `incomplete` when GitHub can't be asked. A refusal (HTTP 4xx, e.g. a token that may not read the runs) is an answer,
+# a rate limit isn't.
 stop_if_held() {
   local repo sha held
   repo=$(try gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null) &&
     sha=$(try gh pr view "$pr" --json headRefOid --jq .headRefOid 2>/dev/null) || { incomplete=1; return 0; }
   held=$(try gh api "repos/$repo/actions/runs?head_sha=$sha&status=action_required" --jq .total_count 2>&1) ||
-    { [[ "$held" == *"HTTP 4"* ]] || incomplete=1; return 0; }
+    { [[ "$held" == *"HTTP 4"* && "$held" != *"rate limit"* ]] || incomplete=1; return 0; }
+  held=${held##*$'\n'}  # the answer; above it may be the error of a try that failed
   [[ "$held" =~ ^[1-9][0-9]*$ ]] || return 0
   echo "GitHub is holding the checks of PR $pr until someone with write access allows them:"
   echo "  $(try gh pr view "$pr" --json url --jq .url), under \"Awaiting approval\": the button \"Approve workflows to run\"."
@@ -128,11 +130,12 @@ else
   [[ -n "$checks" ]] || none_listed || unreachable
 fi
 
-echo "== Checks on PR $pr (head $(try gh pr view "$pr" --json headRefOid --jq '.headRefOid[0:7]'))"
+incomplete=""  # from here on: a part of the report that couldn't be read
+head=$(try gh pr view "$pr" --json headRefOid --jq '.headRefOid[0:7]') || incomplete=1
+echo "== Checks on PR $pr (head ${head:-not known})"
 echo "${checks:-$err}"
 
 # Failed jobs: the last lines of their log. Links look like .../actions/runs/<run>/job/<job>.
-incomplete=""  # from here on: a part of the report that couldn't be read
 jobs=$(try gh pr checks "$pr" --json bucket,link --jq '.[] | select(.bucket == "fail") | .link | capture("/job/(?<id>[0-9]+)").id') || incomplete=1
 for job in $jobs; do
   echo
@@ -156,7 +159,7 @@ try gh api "repos/$repo/pulls/$pr/comments" --paginate \
 
 if [[ -n "$incomplete" ]]; then
   echo
-  echo "GitHub can't be reached for part of this report: failed jobs, comments, reviews or held checks may be missing above. Run this again."
+  echo "GitHub can't be reached for part of this report: the commit, failed jobs, comments, reviews or held checks may be missing above. Run this again."
   (( status == 0 )) && exit 2
 fi
 

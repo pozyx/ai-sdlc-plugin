@@ -103,7 +103,8 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
 7. **Ask for the merge approval.**
    - **Solo:** with a link to the PR and to the local `review.md` (the PR doesn't have the finished one yet): "PR #<n> is ready. Approve for merge?" Say plainly what was
      waived. Offer **Approve for merge** and **Change something**, then stop. Only "approve for merge" in the user's
-     own message counts (`${CLAUDE_PLUGIN_ROOT}/rules/work-items.md`).
+     own message counts (`${CLAUDE_PLUGIN_ROOT}/rules/work-items.md`). If they want to merge on GitHub themselves, ask them
+     to approve here first and to merge after the push in step 8: until then the PR lacks the finished `review.md`.
    - **Team:** request the reviewers from step 6: `gh pr edit <n> --add-reviewer <login>,<org/team>`. Say who was
      requested, how many approvals are needed, what was waived, and that "continue" picks it up once they've approved.
      Then stop: never wait for or poll human reviewers ("PRs" in the sdlc instructions).
