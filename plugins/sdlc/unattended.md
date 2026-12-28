@@ -27,7 +27,7 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
 - **Verify:** with browser tools, do the smoke test as the skill says. Start the app with
   `python3 ${RUNNER_TEMP}/sdlc/start_app.py 1`, exactly like this and as a command of its own. A control instance needs its worktree inside the project, or it is refused: `.claude/worktrees/control`, then
   `cd .claude/worktrees/control && python3 ${RUNNER_TEMP}/sdlc/start_app.py 2`. The script starts `app.start`, as the default branch's profile has it, in the background with an empty data folder, waits until it answers, and prints the address, the process and the log. Stop it
-  afterwards by the process that listens on its port (`ss -ltnp`). If it is refused, the PR is by someone without write access, and its code may not run here: the steps are "Not run". A browser step you can't run gets the result "Not run (unattended)", never Pass.
+  afterwards by the process that listens on its port (`ss -ltnp`). If it is refused, most likely the PR is by someone without write access, whose code may not run here: the steps are "Not run", with the refusal's own words. A browser step you can't run gets the result "Not run (unattended)", never Pass.
   A row only the PR's CI can check gets "Left to CI: `<check name>` on the PR" and what it must show, never Pass and never
   "open until …": nobody edits the file after the merge. Only if that check really runs it; list it in the PR too. If a stage fails and you
   can't fix it, stop as under "Unclear". Never end the run on red tests: the hook sends it back only once for the same code. First take back the code that breaks

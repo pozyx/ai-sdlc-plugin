@@ -7,7 +7,8 @@ Claude Code asks about every command that ends in `&`, and in that run nobody ca
     before Claude starts. The checkout's own profile, which a PR can change, isn't read. (The app itself is the checkout's code.)
   - The only argument is which instance, 1 or 2.
   - The workflow allows it as `python3 <path> 1`. On a PR by someone without write access the action (restrict_untrusted_prs) denies
-    whatever starts with python3, as it does the build and the tests. Under a name of its own it would stay allowed there: so don't
+    whatever starts with python3, as it does the build and the tests: "Bash(python3:*)" in UNTRUSTED_PR_DISALLOWED_TOOLS,
+    https://github.com/anthropics/claude-code-action/blob/v1/src/github/validation/untrusted-pr.ts. Under a name of its own it would stay allowed there: so don't
     move it to bin/, and keep the rule's `python3`.
 
 It uses `app` of the profile: start, env and ports, with {port} (the first of the range, for instance 2 the next) and {dataDir} (a new
@@ -33,23 +34,23 @@ def fail(text: str, code: int = 1) -> int:
     return code
 
 
+def listens(port: int) -> bool:
+    try:
+        with socket.create_connection(("localhost", port), timeout=1):  # a connection to a closed port can hang
+            return True
+    except OSError:
+        return False
+
+
 def in_use(port: int) -> bool:
-    """By claiming it, because a connection to a closed port can hang."""
+    """By claiming it, which also sees what doesn't answer yet, and by a connection, for an app that listens on ::1 only."""
     with socket.socket() as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             s.bind(("127.0.0.1", port))
         except OSError:
             return True
-    return False
-
-
-def listens(port: int) -> bool:
-    try:
-        with socket.create_connection(("localhost", port), timeout=1):
-            return True
-    except OSError:
-        return False
+    return listens(port)
 
 
 def main(args: list[str]) -> int:

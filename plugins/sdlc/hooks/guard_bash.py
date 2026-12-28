@@ -18,7 +18,7 @@ Known holes for sealed paths:
   - an absolute wildcard as the search folder (`grep -r x /*`, `/ho*`): it is judged from the session's folder;
   - a search folder with `[[:lower:]]*`, or a quoted one with real brackets (`'app/[id]'`): not seen as reaching what is in it;
   - a depth limit together with a wildcard folder (`find d* -maxdepth 1`): the depth counts from the folder before it.
-Known hole for protected paths: what the `w` in a script file (`sed -f`) writes.
+Known holes for protected paths: what the `w` in a script file (`sed -f`) writes; a `cd` to a variable that is set twice.
 Known hole for lost work: `git checkout <file>` without `--` looks like a branch name.
 Needless question: `find` with an -exec that only tests, before a -prune (`-path x -exec test -d {} \\; -prune`).
 It answers with JSON on stdout, like protect_paths. A profile it can't read makes every command ask.
@@ -585,9 +585,9 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
         # A variable with a list of paths, or {a,b}.
         for part in [p for t in (target.split() if target != written else [target]) for p in places_in(t)] if root else [target]:
             for t in [part, *(readings(part, every) if "$" in part else [])]:
-                judge(t, dirs, copy)
+                judge(t, dirs, copy, t == part)
 
-    def judge(target: str, dirs: list[str], copy: bool) -> None:
+    def judge(target: str, dirs: list[str], copy: bool, sure: bool = True) -> None:
         if "$" in target or "`" in target:
             if named(target):
                 found.setdefault("yes", target)
@@ -597,7 +597,10 @@ def writes_to(command: str, targets: list[str], cwd: str | None = None, root: st
                     found["maybe"] = f"{name}, and writes to {target}"
         elif (any(protects(os.path.join(d, os.path.expanduser(target))) for d in dirs or [root]) if root else
               named(target) or (not target.startswith(("/", "~")) and any(named(posixpath.normpath(f"{d}/{target}")) for d in dirs))):
-            found.setdefault("yes", shown(target, dirs))
+            if sure or root:
+                found.setdefault("yes", shown(target, dirs))
+            else:  # an installed copy, where "yes" refuses: with a variable set twice it may be the other value
+                found.setdefault("maybe", f"{shown(target, dirs)}, and writes to a path with a variable that is set twice")
 
     seen = {tokens[1] for parsed in passes for tokens in parsed if tokens[0] == REDIRECTED} | HARMLESS_TARGETS
     for _, target in [found for text in texts for found in REDIRECT.findall(text)]:
