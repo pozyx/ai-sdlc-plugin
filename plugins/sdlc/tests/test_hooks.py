@@ -1936,6 +1936,27 @@ def template_cases():
         yield bool(git(repo, "branch", "--list", "keep")), f"      Tmpl  git branch {args}: deletes nothing"
 
 
+def setup_text_cases():
+    """What /sdlc:setup writes and says fits the rest of the plugin."""
+    skill = _text(os.path.join(PLUGIN, "skills", "setup", "SKILL.md"))
+    ask = re.findall(r"`Bash\(([^)`]*)\)`", re.search(r"^- `permissions\.ask`:(.*?)^- `permissions\.deny`", skill, re.S | re.M).group(1))
+    allow = re.findall(r"`Bash\(([^)`]*)\)`", re.search(r"^- `permissions\.allow`:(.*?)^- `permissions\.ask`", skill, re.S | re.M).group(1))
+    used = set()
+    for folder in ("skills", "rules", "agents"):
+        for path in glob.glob(os.path.join(PLUGIN, folder, "**", "*.md"), recursive=True):
+            used |= set(re.findall(r"`(gh repo (?!create|delete|edit|rename|\*)[a-z-]+)", _text(path)))
+    stopped = [c for c in used if any(c.startswith(rule.rstrip("* ")) for rule in ask)]
+    yield "gh repo view" in used and not stopped, f"      Setup its own ask rules don't stop what the skills read {stopped or ''}"
+    yield "gh repo view *" in allow and "gh api *" in ask and "gh run rerun --job *" in allow, "      Setup reading a repo is allowed, gh api asks"
+    own = os.path.join(PLUGIN, "..", "..", ".claude", "settings.json")  # in the plugin's own repo
+    rules = json.loads(_text(own) or "{}").get("permissions", {}).get("ask", [])
+    yield not os.path.exists(own) or {r[5:-1] for r in rules} == set(ask), "      Setup this repo has the same ask rules"
+    steps = re.findall(r"^\d\. \*\*(.+?)\*\*", re.search(r"^## The six steps(.*?)^## ", skill + "\n## ", re.S | re.M).group(1), re.M) if "## The six steps" in skill else []
+    front = os.path.join(PLUGIN, "..", "..", "README.md")
+    yield len(steps) == 6 and (not os.path.exists(front) or re.findall(r"^\d\. \*\*(.+?)\*\*", _text(front).split("/sdlc:setup\n```", 1)[1].split("**2. Start", 1)[0], re.M) == steps), \
+        "      Setup the README names the same six steps"
+
+
 def several_projects_cases():
     """A repo with two projects: one test command for both, whichever changed."""
     mark = os.path.join(BASE, "two-ran")
@@ -2037,7 +2058,7 @@ GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [question_cases, other_repo_cases], [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
     [started_phase_cases, reopened_verify_cases], [intent_start_cases, small_change_cases, same_label_cases], [small_title_cases, approver_cases], [team_phase_cases], [runner_cases],
-    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases], [several_projects_cases],
+    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases, setup_text_cases], [several_projects_cases],
 ]
 failures = 0
 with ThreadPoolExecutor(WORKERS) as groups:  # each group has its own repos; printed in order
