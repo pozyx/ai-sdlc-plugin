@@ -5,8 +5,8 @@ What changes for people who use the plugin. The version is the one in `plugins/s
 
 ## 0.15.0
 
-**Run `/sdlc:setup` again in a project that is already set up.** It asks for the name on your approvals, replaces a permission rule that asked too often, allows Claude to start a review check
-again, and corrects the rules with which `@claude` starts your app.
+**Run `/sdlc:setup` again in a project that is already set up.** It asks for the name on your approvals, replaces a permission rule that asked too often, and allows Claude to start a review check
+again.
 
 What works differently:
 

@@ -182,7 +182,8 @@ def main() -> int:
 
     red_code, ended = red_before(red, session)
     if ended and red_code == current:
-        warn(f"stop_tests: `{command}` is still red. The code hasn't changed since, so the tests weren't run again.")
+        warn(f"stop_tests: `{command}` was red, and the code hasn't changed since, so the tests weren't run again. "
+             "If something else was fixed, such as a package or a service, run them yourself.")
         return 0
     if late and os.path.exists(late):
         with open(late, encoding="utf-8") as f:

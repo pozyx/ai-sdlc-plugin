@@ -47,6 +47,8 @@ NAMED = {"retro": "[retro]", "setup": "[setup]"}
 # "continue" as the message's own word at its start, not "discontinue" or "we'll continue tomorrow".
 GO_ON = re.compile(r"\s*(?:(?:ok(?:ay)?|yes|please)[,.!]?\s+)*(?:continue|resume|go on|carry on)\b", re.I)
 
+COMMIT = re.compile(r"\bgit(?:\s+-[cC]\s+\S+)*\s+commit\b")
+
 
 def desktop() -> bool:
     return os.environ.get("CLAUDE_CODE_ENTRYPOINT", "") == "claude-desktop"
@@ -75,7 +77,7 @@ def issue_number(args: str) -> str:
 
 def intent_issue(args: str) -> str:
     """The issue the intent skill was given; an idea can start with a number too ("3 columns in the export")."""
-    number = re.match(r"\s*(?:#(\d+)\b|(\d+)\s*$)", args)
+    number = re.match(r"\s*(?:#(\d+)\b|(\d+)\s*(?:$|[:,;]))", args)
     return (number.group(1) or number.group(2)) if number else ""
 
 
@@ -99,7 +101,7 @@ def works_on(event: dict, root: str, name: str, last: dict) -> dict:
     here, begun = phase.issue_of(name), started_skill(event)
     if begun:
         stage, args = begun
-        number = intent_issue(args) if stage == "intent" else "" if stage in NAMED else issue_number(args) or here
+        number = intent_issue(args) if stage == "intent" and args.strip() else "" if stage in NAMED else issue_number(args) or here
         return {"works": number}
     args = event.get("tool_input") or {}
     if event.get("hook_event_name") == "UserPromptSubmit":
@@ -111,7 +113,7 @@ def works_on(event: dict, root: str, name: str, last: dict) -> dict:
         command = str(args.get("command") or "")
         moved = last.get("at") not in (None, name) and re.search(r"\bgit\b.*\s(?:switch|checkout|worktree)\b", command)
         changed = f"docs/work/{here}-" in command and phase.label(root, name) != last.get("label")  # reading them changes nothing
-        return {"works": here} if here and (moved or changed or re.search(r"\bgit\b.*\scommit\b", command)) else {}
+        return {"works": here} if here and (moved or changed or COMMIT.search(command)) else {}
     edited = re.search(r"docs/work/(\d+)-", str(args.get("file_path") or "").replace(os.sep, "/"))
     return {"works": edited.group(1)} if edited else {}
 

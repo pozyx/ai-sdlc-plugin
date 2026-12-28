@@ -6,7 +6,7 @@ before the next one starts. Inside Claude Code the plugin is called `sdlc`, so i
 - **You decide, Claude writes.** What to build, how it should behave and how it gets built are short files in your repository. You read them before there is any code.
 - **Tests come first,** are seen failing, and only then comes the code.
 - **Someone else looks at it:** a separate reviewer agent before the pull request, and a second review by Claude on GitHub.
-- **Guards** stop the accidents: a force push, `rm -rf`, a pull request without a review, a turn that ends with failing tests.
+- **Guards** stop the accidents: a force push, `rm -rf`, a pull request without a review. A turn that ends with failing tests is sent back.
 - **It improves itself:** a retro looks at how the work went and suggests what to change in the process.
 
 It suits one person or a small team who want Claude to do most of the work and still want to know what gets merged. For throwaway code it is too much.
