@@ -518,6 +518,22 @@ def script_cases():
     gather = [os.path.join(BIN, "sdlc-retro-gather"), "2026-12-01"]
     out = subprocess.run(gather, cwd=repo, capture_output=True, text=True, env={**os.environ, **FAKE_PATH}).stdout
     yield "an idea" in out and "A merged PR" in out and "a local copy: " in out, "      Retro without the plugin's source"
+    # The first day counts from midnight, whatever the time is now, and without a date everything counts; an entry is printed whole.
+    early = make_repo("retro-early")
+    write(early, "CLAUDE.md", "x")
+    write(early, "docs/process-log.md", "# Process log\n\nFormat: x\n\n## Open\n\n- 2026-12-12: an idea that\n  goes on here\n\n  - and has a point\n"
+          "- 2026-12-13: the next one,\nnot indented\n\nNot an entry\n")
+    git(early, "add", "-A")
+    for zone in ("UTC", "Etc/GMT-14", "Etc/GMT+12"):
+        now = {**os.environ, **FAKE_PATH, "TZ": zone}
+        day = subprocess.run(["date", "+%F"], capture_output=True, text=True, env=now).stdout.strip()
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "--amend", "-m", "Just after midnight"], cwd=early,
+                       env={**now, "GIT_AUTHOR_DATE": f"{day}T00:00:01", "GIT_COMMITTER_DATE": f"{day}T00:00:01"}, check=True)
+        for args in ([day], []):
+            out = subprocess.run([gather[0], *args], cwd=early, capture_output=True, text=True, env=now).stdout
+            yield "Just after midnight" in out, f"      Retro {'the first day' if args else 'the whole history'}, time zone {zone}"
+    yield "- 2026-12-12: an idea that\n  goes on here\n\n  - and has a point\n- 2026-12-13: the next one,\nnot indented\n" in out \
+        and "Not an entry" not in out and "Format:" not in out, "      Retro process-log entries of several lines"
     marks = [line.endswith("(no review.md)") for line in out.splitlines() if re.match(r"#[789]  2026", line)]
     yield marks == [False, True, True], "      Retro marks the PRs whose reviews are only on the PR"
     write(repo, ".claude-plugin/marketplace.json",
