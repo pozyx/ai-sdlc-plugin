@@ -3,7 +3,8 @@
 #   sdlc-pr-status <pr-number>          wait for the checks to finish (up to 15 min), then report
 #   sdlc-pr-status <pr-number> --now    report without waiting
 # Exit code: 0 all green, 1 a check failed, 8 checks still running (--now only), 2 usage, timeout, no checks, checks
-# GitHub holds until someone allows them, or a gh error.
+# GitHub holds until someone allows them, or a gh error. A failed gh call is tried again first, and never counts as a
+# failed check.
 # Part of the sdlc plugin (on the Bash PATH while it is enabled). It runs without a permission prompt (the review-work
 # skill's allowed-tools and the allow rule /sdlc:setup writes), so it must only ever read; the guard hooks ask before
 # any change to it. Tests: tests/test_hooks.py in the plugin (with a fake gh).
@@ -34,65 +35,122 @@ stop_if_held() {
   exit 2
 }
 
+# Asks for the checks once. Sets `checks` (the list), `status` (gh: 0 all passed, 8 some pending, anything else a failure)
+# and `err`. gh exits with 1 for a failed check and for a failed call alike, so what tells them apart is the list: a call
+# that failed has none.
+ask() {
+  local out
+  out=$(gh pr checks "$pr" 2>&1)
+  status=$?
+  checks=$(grep $'\t' <<<"$out")
+  err=""
+  [[ -n "$checks" ]] || err="${out:-gh gave no answer (exit code $status)}"
+}
+
+none_listed() { [[ "$err" == *"no checks reported"* ]]; }
+
+# Errors that asking again won't change: not logged in, no such PR or repository, not in a repository.
+stop_if_hopeless() {
+  case "$err" in
+    *"gh auth login"*|*"Could not resolve to a "*|*"not a git repository"*)
+      echo "gh could not list the checks of PR $pr:" >&2
+      echo "$err" >&2
+      exit 2 ;;
+  esac
+}
+
+unreachable() {
+  echo "GitHub can't be reached, so the result of PR $pr's checks is not known. This is not a failed check; run this again later." >&2
+  echo "$err" >&2
+  exit 2
+}
+
+# Any other gh call: up to three tries, printing only a complete answer.
+try() {
+  local n out
+  for n in 1 2 3; do
+    (( n > 1 )) && sleep "$poll"
+    if out=$("$@"); then
+      [[ -z "$out" ]] || printf '%s\n' "$out"
+      return 0
+    fi
+  done
+  return 1
+}
+
 if [[ "${2:-}" != "--now" ]]; then
   start=$SECONDS
   # Right after a push GitHub lists no checks yet.
   while :; do
-    err=$(gh pr checks "$pr" 2>&1 >/dev/null)
-    listed=$(gh pr checks "$pr" 2>/dev/null | grep -c $'\t')
-    (( listed > 0 )) && break
-    if [[ "$err" != *"no checks reported"* ]]; then
-      echo "gh could not list the checks of PR $pr:" >&2
-      echo "$err" >&2
-      exit 2
-    fi
-    stop_if_held
+    ask
+    [[ -n "$checks" ]] && break
+    stop_if_hopeless
+    none_listed && stop_if_held
     if (( SECONDS - start >= first_wait )); then
+      none_listed || unreachable
       echo "No checks listed on PR $pr after ${first_wait}s. Is a workflow meant to run on it?" >&2
       exit 2
     fi
     sleep "$poll"
   done
-  # Ask again until nothing is pending or the budget is spent. By the list, not gh's exit code: that is 1 as soon as one
-  # check failed, also with others still running. Not `gh pr checks --watch`: it needs `timeout` for a limit, which macOS
-  # doesn't have, and it returns before a workflow that registers later is done.
-  while (( $(gh pr checks "$pr" 2>/dev/null | cut -f2 | grep -cx pending) > 0 )); do
+  # Ask again until nothing is pending or the budget is spent; a failed call says nothing, so it is asked again too. By the
+  # list, not gh's exit code: that is 1 as soon as one check failed, also with others still running. Not `gh pr checks
+  # --watch`: it needs `timeout` for a limit, which macOS doesn't have, and it returns before a workflow that registers
+  # later is done.
+  while [[ -z "$checks" ]] || cut -f2 <<<"$checks" | grep -qx pending; do
     if (( SECONDS - start >= budget )); then
+      [[ -n "$checks" ]] || unreachable
       echo "Timed out after ${budget}s; the checks so far:"
-      gh pr checks "$pr"
+      echo "$checks"
       exit 2
     fi
     sleep "$poll"
+    ask
+    [[ -n "$checks" ]] || stop_if_hopeless
   done
 else
-  err=$(gh pr checks "$pr" 2>&1 >/dev/null)  # not in a pipe: gh fails here, and pipefail would hide the match
-  [[ "$err" == *"no checks reported"* ]] && stop_if_held
+  for n in 1 2 3; do
+    (( n > 1 )) && sleep "$poll"
+    ask
+    [[ -n "$checks" ]] && break
+    stop_if_hopeless
+    none_listed && { stop_if_held; break; }
+  done
+  [[ -n "$checks" ]] || none_listed || unreachable
 fi
 
-echo "== Checks on PR $pr (head $(gh pr view "$pr" --json headRefOid --jq '.headRefOid[0:7]'))"
-gh pr checks "$pr"
-status=$?   # gh: 0 all passed, 8 some pending, anything else a failure
+echo "== Checks on PR $pr (head $(try gh pr view "$pr" --json headRefOid --jq '.headRefOid[0:7]'))"
+echo "${checks:-$err}"
 
 # Failed jobs: the last lines of their log. Links look like .../actions/runs/<run>/job/<job>.
-for job in $(gh pr checks "$pr" --json bucket,link --jq '.[] | select(.bucket == "fail") | .link | capture("/job/(?<id>[0-9]+)").id'); do
+incomplete=""
+for job in $(try gh pr checks "$pr" --json bucket,link --jq '.[] | select(.bucket == "fail") | .link | capture("/job/(?<id>[0-9]+)").id'); do
   echo
   echo "== Failed job $job (last 60 lines)"
   gh run view --job "$job" --log-failed 2>&1 | tail -n 60
 done
 
-repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+repo=$(try gh repo view --json nameWithOwner --jq .nameWithOwner) || incomplete=1
 echo
 echo "== PR comments and reviews"
-gh pr view "$pr" --json comments,reviews --jq '
+try gh pr view "$pr" --json comments,reviews --jq '
   [(.comments[] | {at: .createdAt, who: .author.login, body}),
    (.reviews[] | select(.body != "") | {at: .submittedAt, who: .author.login, body: "[review \(.state)] \(.body)"})]
-  | sort_by(.at) | .[] | "--- \(.who) at \(.at)\n\(.body)\n"'
+  | sort_by(.at) | .[] | "--- \(.who) at \(.at)\n\(.body)\n"' || incomplete=1
 echo "== Inline review comments"
-gh api "repos/$repo/pulls/$pr/comments" --paginate \
-  --jq '.[] | "--- \(.user.login) on \(.path):\(.line // .original_line) at \(.created_at)\n\(.body)\n"'
+try gh api "repos/$repo/pulls/$pr/comments" --paginate \
+  --jq '.[] | "--- \(.user.login) on \(.path):\(.line // .original_line) at \(.created_at)\n\(.body)\n"' || incomplete=1
 
 # Some checks can be green while GitHub holds others, which aren't listed: that is not "all green".
 (( status == 0 || status == 8 )) && { echo; stop_if_held; }
+
+if [[ -n "$incomplete" ]]; then
+  echo
+  echo "GitHub can't be reached for part of this report: comments or reviews may be missing above. Run this again."
+  (( status == 0 )) && exit 2
+fi
+
+[[ -n "$checks" ]] || exit 2  # --now with no checks listed
 
 case $status in
   0) exit 0 ;;

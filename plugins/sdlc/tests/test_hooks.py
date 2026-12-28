@@ -431,13 +431,12 @@ FAKE_PATH = {"PATH": f"{FAKE_BIN}:{os.environ['PATH']}"}
 
 def script_cases():
     """bin/ scripts against a fake gh, with the waits shortened."""
-    state = os.path.join(BASE, "fake-gh-state")
-    env = {**os.environ, **FAKE_PATH, "PR_STATUS_TIMEOUT": "3", "PR_STATUS_FIRST_WAIT": "1", "PR_STATUS_POLL": "1",
-           "FAKE_GH_STATE": state}
-    for mode, args, code, text in [
+    env = {**os.environ, **FAKE_PATH, "PR_STATUS_TIMEOUT": "3", "PR_STATUS_FIRST_WAIT": "1", "PR_STATUS_POLL": "1"}
+    cases = [
         ("green", ["7"], 0, "Review text"), ("green", ["7", "--now"], 0, "claude on a.cs:3"),
         ("fail", ["7"], 1, "FAILED LOG LINE"), ("pending", ["7", "--now"], 8, "still running"),
         ("slow", ["7"], 2, "Timed out"), ("nochecks", ["7"], 2, "No checks listed"),
+        ("nochecks", ["7", "--now"], 2, "no checks reported"),
         ("held", ["7"], 2, "Approve workflows to run"), ("held", ["7", "--now"], 2, "https://x/pull/7"),
         ("partheld", ["7"], 2, "Approve workflows to run"),  # one check green, the others held and not listed
         ("noauth", ["7"], 2, "gh auth login"), ("green", ["x"], 2, "usage"),
@@ -449,14 +448,18 @@ def script_cases():
         ("down", ["7"], 2, "GitHub can't be reached"), ("down", ["7", "--now"], 2, "GitHub can't be reached"),
         ("nocomments", ["7"], 2, "GitHub can't be reached"),  # all green, but the last calls fail
         ("nopr", ["7"], 2, "Could not resolve to a PullRequest"),
-    ]:
-        if os.path.exists(state):
-            os.remove(state)
+    ]
+
+    def pr_status(numbered):  # each case counts its calls in a file of its own, so they can run side by side
+        i, (mode, args, code, text) = numbered
         budget = {"PR_STATUS_TIMEOUT": "20"} if mode in ("late", "mixed", "flaky") else {}  # room on a slow runner
         r = subprocess.run([os.path.join(BIN, "sdlc-pr-status"), *args], capture_output=True, text=True, timeout=30,
-                           env={**env, "FAKE_GH_MODE": mode, **budget})
+                           env={**env, "FAKE_GH_MODE": mode, "FAKE_GH_STATE": os.path.join(BASE, f"fake-gh-state-{i}"), **budget})
         out = r.stdout + r.stderr
-        yield r.returncode == code and text in out, f"{r.returncode:<5} PR    {mode} {' '.join(args)}"
+        return r.returncode == code and text in out, f"{r.returncode:<5} PR    {mode} {' '.join(args)}"
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        yield from pool.map(pr_status, enumerate(cases))
 
     repo = make_repo("retro")
     write(repo, "docs/process-log.md", "# Process log\n\n- 2026-12-12: an idea (x)\n")
