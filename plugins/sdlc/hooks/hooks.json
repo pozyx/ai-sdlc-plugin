@@ -1,5 +1,5 @@
 {
-  "description": "The sdlc process: instructions at session start, guards on files and shell commands, the review gate before a PR, the formatter after an edit, path-scoped rules, the phase in the session title, and the tests before a turn ends.",
+  "description": "The sdlc process: instructions at session start, guards on files and shell commands, the review gate before a PR, the formatter after an edit, path-scoped rules, one question per box, the phase in the session title, and the tests before a turn ends.",
   "hooks": {
     "SessionStart": [
       {
@@ -37,6 +37,12 @@
           {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" reviewer_git_only.py", "timeout": 10, "onFailure": "block"},
           {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" review_gate.py", "timeout": 30, "onFailure": "block"},
           {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" code_changes.py", "timeout": 10}
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" one_question.py", "timeout": 10}
         ]
       },
       {

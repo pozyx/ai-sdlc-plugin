@@ -57,7 +57,8 @@ also on the approvals of the stages. Two things they can't change: every merge n
 ## Questions
 
 Everywhere (skills, gates, findings, retros, conversation): **one question per message**, then wait for the answer
-before the next, so each can be discussed on its own. When several are coming, say how many and in what order (most
+before the next. The reason: a question is closed before the next one appears, because its answer often settles
+a later one. A remark or a question back is no answer: discuss it, and the question stays open. A question box holds one question too (a hook refuses more). When several are coming, say how many and in what order (most
 important first, no cap): "1 of 5". Offer buttons when the answer has clear options, plain text when it's open. Once
 the rest are minor, offer "accept the rest as proposed".
 
