@@ -435,9 +435,9 @@ MKTEMP = re.compile(r"(?:\$\(|`)\s*mktemp(?:\s+(?:-[dqu]+|--directory|--quiet|--
 
 
 def temp_filled(command: str) -> str:
-    """The command with a path in the temp folder in the place of each $(mktemp ...)."""
+    """The command with a path in the temp folder in the place of each $(mktemp ...). Not when the command sets that folder itself."""
     folder = tempfile.gettempdir().replace(os.sep, "/")
-    return command if re.search(r"\s", folder) else MKTEMP.sub(lambda m: m.group(1) or f"{folder}/mktemp", command)
+    return command if re.search(r"\s", folder) or re.search(r"\bTMPDIR\+?=", command) else MKTEMP.sub(lambda m: m.group(1) or f"{folder}/mktemp", command)
 
 
 def copy_targets(cmd: str, args: list[str]) -> list[str]:
@@ -495,7 +495,7 @@ def sed_w_files(script: str) -> list[str]:
 def sed_writes(args: list[str]) -> list[str]:
     """The files a sed command writes: those it edits with -i, and those the `w` in its script names. Everything else in the
     script is text, not a path."""
-    scripts, files, in_place, script_given, i = [], [], False, False, 0
+    scripts, files, suffix, in_place, script_given, i = [], [], [], False, False, 0
     while i < len(args):
         a, following = args[i], "".join(args[i + 1:i + 2])
         i += 1
@@ -513,7 +513,8 @@ def sed_writes(args: list[str]) -> list[str]:
         elif short and short.group(2) == "i":
             in_place = True
             if not short.group(3) and i < len(args) and re.fullmatch(r"(\.\w+)?", following):
-                i += 1  # on a Mac the suffix is a word of its own: -i ''
+                i += 1  # on a Mac the suffix is a word of its own: -i ''. On Linux it is the file: sed 's/a/b/' -i .env
+                suffix += [following] if following else []
         elif short:
             letter, text = short.group(2), short.group(3)
             if not text:
@@ -524,7 +525,7 @@ def sed_writes(args: list[str]) -> list[str]:
             files.append(a)
     if not script_given:
         scripts, files = files[:1], files[1:]
-    return (files if in_place else []) + [file for text in scripts for file in sed_w_files(text) if file]
+    return (files + suffix if in_place else []) + [file for text in scripts for file in sed_w_files(text) if file]
 
 
 def writes_to(command: str, targets: list[str], cwd: str | None = None, root: str = "") -> tuple[str, str] | None:
