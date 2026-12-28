@@ -2,7 +2,7 @@
 name: review-work
 description: Reviews a verified work item and takes it through the PR - runs a fresh code-reviewer, triages its findings with the user, opens the PR linked to the issue, waits for the automated checks, writes review.md, then asks for the merge approval and merges. Use when the user wants to review a work item, open or finish its PR, or continue a work item whose verify.md is approved but has no merged PR yet. Not for reviewing code outside a work item (use the sdlc:code-reviewer agent directly), for questions about a review or PR, for items that aren't verified yet, or for fixing review findings (that's the build stage).
 argument-hint: <issue number>
-allowed-tools: Bash(sdlc-pr-status *), Bash(gh run rerun --job *)
+allowed-tools: Bash(sdlc-pr-status *)
 ---
 
 # Review a work item and take it through the PR

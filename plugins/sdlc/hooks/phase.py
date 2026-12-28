@@ -55,6 +55,8 @@ from plugin_rules import state_dir
 STAGES = ("intent", "spec", "plan")
 DUE_NEXT = {"intent ✓": "spec", "spec ✓": "plan", "build": "verify", "verify ✓": "review"}
 NEW_IDEA = "[intent] new idea"
+# What a session does without an item: only its title says so. The status line goes on with the folder's item (line_label()).
+NO_ITEM = (NEW_IDEA, "[retro]", "[setup]")
 STARTED_FILE = "sdlc-started.json"
 APPROVED = re.compile(r"^Status:[ \t]*(?:(?:re-)?approved|unattended)\b", re.IGNORECASE | re.MULTILINE)
 DROPPED = re.compile(r"^Status:[ \t]*dropped\b", re.IGNORECASE | re.MULTILINE)
@@ -254,7 +256,7 @@ def _session_file(session_id: str) -> str:
 
 
 def load_session(session_id: str) -> dict:
-    """What the session showed last: "label", the "branch" of its item, "over" (see advance()), "told" (the title),
+    """What the session showed last: "label", the "branch" of its item, "over" and "before" (see advance()), "told" (the title),
     and phase_title.py's "works", "continued" and "at"."""
     try:
         data = json.loads(_read(_session_file(session_id)) or "{}") if session_id else {}
@@ -276,6 +278,7 @@ def advance(root: str, state: dict, intent: str = "", start: str = "") -> dict:
 
     - An intent for an issue without a folder shows as "[intent] #<n>". On another item's branch, whose label it
       replaces ("over"), it stays until that label changes or the branch does.
+    - What starts without an item stays the same way; "before" keeps the label it replaced, for the status line.
     - Nothing to show here, e.g. back on the default branch: the last label stays; the last item is looked at once
       more, so a team item gets its "[done]" when the merge is pulled.
       One dropped just before the branch was left shows that too.
@@ -286,7 +289,8 @@ def advance(root: str, state: dict, intent: str = "", start: str = "") -> dict:
     if intent and not work_items(root, f"{intent}-"):
         start = f"[intent] #{intent}"
     if start:
-        return {**state, "label": start, "branch": "", "over": own, "tips": _tips(root)}
+        before = state.get("before", "") if state.get("label") in NO_ITEM else state.get("label", "")
+        return {**state, "label": start, "branch": "", "over": own, "tips": _tips(root), "before": before}
     if state.get("over") and state["over"] == own:
         return state
     if own:
@@ -299,3 +303,11 @@ def advance(root: str, state: dict, intent: str = "", start: str = "") -> dict:
         return {**state, "label": "[done]" + state["label"][len("[small]"):]}
     after = label(root, last) if last else ""
     return {**state, "label": after} if after.startswith(("[done]", "[dropped]")) else state
+
+
+def line_label(root: str, state: dict) -> str:
+    """What the status line shows for this session."""
+    now = advance(root, state)
+    if now.get("label") in NO_ITEM:
+        now = advance(root, {**now, "label": now.get("before", ""), "over": ""})
+    return now.get("label", "")

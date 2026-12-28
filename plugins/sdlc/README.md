@@ -79,7 +79,8 @@ terminal next refreshes it.
 
 - **When it appears:** when `/sdlc:intent <n>` starts, as `[intent] #<n>`, or as `[intent] new idea`; the full title follows once the work item has
   its branch and folder, i.e. when `intent.md` is first written. On an item that is under way: when a stage starts, when you say "continue" or name its
-  number (`#37`), or when the session edits its files, commits on its branch or switches to it. A retro shows `[retro]` and the setup `[setup]`.
+  number (`#37`), or when the session edits its files, commits on its branch or switches to it. A retro shows `[retro]` and the setup `[setup]`; these two and a new idea show only in
+  the title.
 - **What it says:** worked out from the work-item files' `Status` lines. `[intent]`, `[spec]`, `[plan]`,
   `[verify]`, `[review]`: that stage is in progress. `[intent ✓]`, `[spec ✓]`, `[verify ✓]`: that stage is approved and
   the next one hasn't started. `[build]`: the plan is approved and there's no

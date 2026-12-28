@@ -129,7 +129,10 @@ def note(event: dict, root: str) -> str:
     start = NAMED.get(stage, "")
     if stage == "intent" and not number and (args.strip() or not phase.work_items(root, name)):
         start = phase.NEW_IDEA
-    now = phase.advance(root, {**last, **works_on(event, root, name, last), "at": name}, number, start)
+    works = works_on(event, root, name, last)
+    if works.get("works") and works["works"] == phase.issue_of(name):
+        works["over"] = ""  # back to the branch's item, whatever else the session started meanwhile
+    now = phase.advance(root, {**last, **works, "at": name}, number, start)
     label = now.get("label", "")
     issue = re.search(r"^\[[^\]]*\] #(\d+)", label)
     tell = desktop() and bool(label) and label != now.get("told") and (not issue or issue.group(1) == now.get("works"))

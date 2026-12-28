@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Status line: the work item's phase, e.g. '[build] #37 due-date-filter'. The same rule as the session title in the
-desktop app: advance() in hooks/phase.py.
+desktop app, advance() in hooks/phase.py, except that a retro, the setup and a new idea show only in the title.
 
   sdlc-statusline                     print the phase, nothing in a session without a work item
   sdlc-statusline --then '<command>'  the phase on a line of its own, then the user's own status-line command (same
@@ -50,7 +50,7 @@ def label(raw: str) -> str:
         if top.returncode:
             return ""
         state = phase.load_session(str(data.get("session_id") or ""))  # saved by hooks/phase_title.py
-        return phase.advance(top.stdout.strip(), state).get("label", "")
+        return phase.line_label(top.stdout.strip(), state)
     except Exception:
         return ""
 
