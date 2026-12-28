@@ -212,6 +212,8 @@ BASH = [
     ("S=$(mktemp -d); cp -r src/Generated $S/ && echo x > $S/notes", None), ("install -m 644 src/Generated/a.cs $D/a.cs", None),
     ("S=$(mktemp -d); cp $S/a.cs src/Generated/a.cs", "ask"), ("cp -t src/Generated a.cs", "ask"), ("cp -t src/Generated $S/a.cs", "ask"),
     ("S=$(mktemp -d); S=src/Generated; cp a.cs $S/", "ask"), ("S=/tmp/x; S=.github/workflows; cp ci.yml $S", "ask"),
+    ("S=/tmp/x; S=.claude; cp x $S/sdlc.json", "ask"), ("S=.claude; cp x $S/sdlc.json; S=/tmp/x", "ask"), ("S=src; S=/tmp/x; echo a > ${S}/Generated/a.cs", "ask"),
+    ("A=/tmp; A=src; B=x; B=Generated; touch $A/$B/a.cs", "ask"), ("S=/tmp/x; S=/tmp/y; cp x $S/sdlc.json", None),
     ("S=$(mktemp -d src/Generated/XXXX); cp a $S/", "ask"), ("S=src/Generated; cp a.cs $S/", "ask"), ("cp a.cs $S/src/Generated/", "ask"),
     ("cp src/Generated/a.cs /tmp/x; echo x > $OUT", "ask"),
     # Verify throws its scratch checkout away, it doesn't undo the change in it.
@@ -1949,6 +1951,74 @@ def template_cases():
         yield bool(git(repo, "branch", "--list", "keep")), f"      Tmpl  git branch {args}: deletes nothing"
 
 
+def start_app_cases():
+    """What an @claude run starts the app with: the script and the profile that the workflow puts next to each other before Claude starts."""
+    import signal
+    import socket
+    folder = tempfile.mkdtemp()
+    script = os.path.join(folder, "start_app.py")
+    source = os.path.join(PLUGIN, "unattended", "start_app.py")
+    if os.path.exists(source):
+        shutil.copy(source, script)
+    repo = make_repo("start-app", {"app": {"start": "echo the checkout > started"}})
+
+    def free(number):  # by claiming it: a connection to a closed port can hang until its timeout
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", number))
+                return True
+            except OSError:
+                return False
+
+    port = next(p for p in range(20000, 30000, 7) if free(p) and free(p + 1))
+
+    def profile(**app):
+        with open(os.path.join(folder, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump({"app": app} if app else {}, f)
+
+    def start(*args):
+        return subprocess.run([sys.executable, script, *args], cwd=repo, capture_output=True, text=True, timeout=40, env={**ENV, "SDLC_START_WAIT": "8"})
+
+    serve = f"echo $DATA {{port}} > started; exec {sys.executable} -m http.server {{port}} --bind 127.0.0.1"
+    profile(start=serve, env={"DATA": "{dataDir}/x.db"}, ports=f"{port}-{port + 50}")
+    pids, folders = [], set()
+    for number in ("1", "2"):
+        r = start(number)
+        got = _text(os.path.join(repo, "started")).split()
+        own = port + int(number) - 1
+        up = not free(own)
+        yield r.returncode == 0 and up and f"http://localhost:{own}" in r.stdout and got[1:] == [str(own)], f"      App   instance {number}: started, and it goes on"
+        pids += re.findall(r"process (\d+)", r.stdout)
+        folders.add(os.path.dirname(got[0]) if got else "")
+    yield len(folders) == 2 and all(os.path.isdir(f) and not os.listdir(f) for f in folders), "      App   each has an empty data folder of its own"
+    yield start("1").returncode != 0, "      App   not a second time on the same port"
+    for pid in pids:
+        os.killpg(int(pid), signal.SIGTERM)
+    if os.path.exists(os.path.join(repo, "started")):
+        os.remove(os.path.join(repo, "started"))
+    for args in ([], ["3"], ["0"], ["1", "2"], ["echo x > started"], ["1; echo x > started"], ["--help"], ["01"]):
+        yield start(*args).returncode == 2 and not os.path.exists(os.path.join(repo, "started")), f"      App   arguments {args}: nothing starts"
+    profile(start="echo no such thing >&2; exit 3", ports=f"{port}-{port + 50}")
+    r = start("1")
+    yield r.returncode == 1 and "no such thing" in r.stdout + r.stderr, "      App   one that ends at once: its output"
+    profile()
+    r = start("1")
+    yield r.returncode == 1 and "app.start" in r.stderr and not os.path.exists(os.path.join(repo, "started")), "      App   no app on the default branch: the checkout's isn't used"
+
+    flow = _text(os.path.join(PLUGIN, "templates", "github", "claude.yml"))
+    rules = re.findall(r"Bash\(([^)]*start_app[^)]*)\)", flow)
+    place = "${{ runner.temp }}/sdlc/start_app.py"
+    yield rules == [f"python3 {place} 1", f"python3 {place} 2"], "      App   the workflow allows two exact commands, as python3 ..., which the action denies on a stranger's PR"
+    step = flow.partition("Get what starts the app")[2].partition("- name:")[0]
+    yield 'git show "refs/remotes/origin/$DEFAULT_BRANCH:.claude/sdlc.json"' in step and "github.event.repository.default_branch" in step \
+        and flow.index("Get what starts the app") < flow.index("anthropics/claude-code-action"), "      App   the profile comes from the default branch, before Claude starts"
+    told = run("unattended_context.py", {"cwd": repo, "source": "startup"}, repo, {"SDLC_UNATTENDED": "1", "RUNNER_TEMP": "/w/_temp"}).stdout
+    yield "`python3 /w/_temp/sdlc/start_app.py 1`" in told and len(told) < 10000, "      App   an unattended run is told the command as it is allowed"
+    others = [p for p in glob.glob(os.path.join(PLUGIN, "**", "*"), recursive=True) + [os.path.join(PLUGIN, "..", "..", ".claude", "settings.json")]
+              if os.path.isfile(p) and re.search(r"Bash\([^)\n]*start_app", _text(p)) and not p.endswith(("claude.yml", "test_hooks.py"))]
+    yield not others, f"      App   nothing else allows it {others or ''}"
+
+
 def setup_text_cases():
     """What /sdlc:setup writes and says fits the rest of the plugin."""
     skill = _text(os.path.join(PLUGIN, "skills", "setup", "SKILL.md"))
@@ -2071,7 +2141,7 @@ GROUPS = [
     [guard_cases], [worktree_cases, script_cases], [review_gate_cases, record_cases, record_silent_cases], [stop_cases, slow_stop_cases], [own_change_cases],
     [question_cases, other_repo_cases], [format_cases, rules_cases, context_cases, set_up_cases], [phase_cases, gap_cases],  # these two share the status-line stub
     [started_phase_cases, reopened_verify_cases], [intent_start_cases, small_change_cases, same_label_cases], [small_title_cases, approver_cases], [team_phase_cases], [runner_cases],
-    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases, setup_text_cases], [several_projects_cases],
+    [root_plugin_cases, protected_name_cases], [interrupted_stop_cases], [signal_cases], [spelling_cases], [package_cases, template_cases, setup_text_cases], [start_app_cases], [several_projects_cases],
 ]
 failures = 0
 with ThreadPoolExecutor(WORKERS) as groups:  # each group has its own repos; printed in order
