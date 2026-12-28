@@ -67,9 +67,14 @@ claude plugin marketplace add pozyx/ai-sdlc-plugin && claude plugin install sdlc
 /sdlc:setup
 ```
 
-It looks at the project first and changes nothing. Then it shows one table with everything it proposes: the build and test commands it found, the folders, the permissions, the
-workflows for GitHub. Accept it all, or say what to change. The result is a pull request like any other. After its merge, setup offers a rule for your default branch, so that only
-checked pull requests get in.
+It takes six steps, says which one it is at, and writes nothing before your yes:
+
+1. **Look at the project** and show one table with everything it proposes. Accept it, or say what to change. It asks on its own whether others approve, and how a merge reaches your users.
+2. **Write the files** on a branch: the project profile, the permissions, `CLAUDE.md`, the process docs.
+3. **Personal extras:** the name on your approvals, the status line, a browser tool for web apps.
+4. **Workflows on GitHub:** your tests, the review by Claude, and if you want them `@claude` and the maintenance check.
+5. **The pull request** with all of it. You merge it like any other.
+6. **The rule for the default branch,** so that only checked pull requests get in.
 
 For the review by Claude on GitHub it asks you to do two things yourself: allow the [Claude GitHub app](https://github.com/apps/claude) on the repository, and store a token as a
 secret. Claude never sees the token.

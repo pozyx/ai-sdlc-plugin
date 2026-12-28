@@ -32,6 +32,21 @@ a newer plugin version needs.
 - Never open, list or name what is inside a sealed path. Never handle a secret: a token goes from the user to GitHub.
 - `<default>` is the repo's default branch (the session context names it).
 
+## The six steps
+
+Open a first setup with this overview, in the user's words, before you look at anything: setup brings the process into this project; it takes a while, because the build and the
+tests run once; **nothing is written before their yes**; and these steps come:
+
+1. **Look at the project** and show all proposals in one table. The user accepts or changes them (step 1 below).
+2. **Write the files** on a branch: profile, permissions, `CLAUDE.md`, process docs (steps 2 to 7).
+3. **Personal extras:** the name on approvals, the status line, a browser tool (steps 5a, 8 and 8a).
+4. **Workflows on GitHub:** the tests, the review by Claude, and if wanted `@claude` and the maintenance check (step 9, 1 and 2). The user allows the Claude app and stores a token.
+5. **The pull request** with all of it, reviewed and checked (step 9, 3). The user merges it, or says so.
+6. **The rule for the default branch,** so that only checked pull requests get in (step 9, 4).
+
+Without GitHub, 4 to 6 fall away: say so. When one of the six begins, say it in the heading of the message: "**Step 4 of 6: workflows on GitHub**", with a sentence on what it is for. A
+run that only changes something names the steps it needs and skips the overview. In check mode there are none.
+
 ## What the settings mean
 
 Say it this way, in the user's terms, before asking about one:
@@ -133,7 +148,8 @@ live update still to do from an earlier run is something to change, even when al
 Then show one message:
 - **Something to add or change:** a table with a row per item: what exists, what this run proposes (the value itself, not "to be asked"), and why in a
   few words. Optional parts (`@claude`, maintenance check, status line, browser tool) are proposed as "no, unless you want it". Mark the rows that are
-  **a real choice**: those the code can't answer (sealed and protected paths, approvals when others have write access, how a merge reaches the users, the optional parts). Then ask
+  **a real choice**: those the code can't answer (sealed and protected paths, the optional parts). Two are never part of "accept all", because the answer is easily missed there: mark them **asked on
+  its own**, and ask each as one question with the proposal: whether others approve (step 3) and how a merge reaches the users (step 6). Then ask
   once: **Accept all**, **Ask me the real choices**, or name what to change. Everything not named counts as accepted; writes on GitHub and the ruleset are
   still asked for one by one, at their step.
 - **Nothing to add or change:** no table and no list of what was checked, because the settings get overlooked below it.
@@ -159,10 +175,11 @@ Write the file as accepted in step 1. Leave out a key you couldn't settle rather
   Default: none. The hooks then deny every tool on it, every session is told, and step 4 adds deny rules.
 - `protectedPaths`: anything whose edits should ask first (generated or vendored code, infrastructure)? Default: none.
 - `app`, if step 1 didn't settle it.
-- `github.requiredApprovals` (with GitHub only): how many approvals besides the author's? Default: the profile's
-  current value (0, solo, when it has none); going back to solo is the user's answer 0. If the repo has other people
-  with write access (`gh api repos/<owner>/<repo>/collaborators --jq '.[].login'`, an ask-listed read), say who; with
-  1 or more and nobody else, warn that nothing could merge. Team mode wants the ruleset (step 9): without one GitHub
+- `github.requiredApprovals` (with GitHub only): in a first setup **always ask, also when nobody else has access yet**: "Will someone else approve your pull requests, or do you
+  work on this alone?" Never conclude it from the list of collaborators. If the repo has other people with write access (`gh api repos/<owner>/<repo>/collaborators --jq '.[].login'`,
+  an ask-listed read), say who. Alone: 0. Others: how many approvals (proposed: 1). **Others, but nobody has access yet:** say how to add them (on GitHub: **Settings**, **Collaborators**,
+  **Add people**; in an organization, a team with the role Write), and that with 1 or more nobody can merge until someone has accepted. Offer to start with 0 until then, and
+  `/sdlc:setup 1 required approval` later. In a later run the profile's current value stays; going back to solo is the user's answer 0. Team mode wants the ruleset (step 9): without one GitHub
   enforces no approvals, and only review-work's own count holds the merge. Write the key only when it's 1 or more.
 - `github.reviewers`, only when it's 1 or more: who is requested on every PR (the options in "What the settings
   mean"). Default: the profile's current list; without one, the other collaborators, if there are at most four;
@@ -210,7 +227,9 @@ Merge into it:
 Add what is missing, under a `# sdlc plugin` comment: `docs/work/.plans/` (plan drafts), `.claude/worktrees/` (Claude
 Code's worktrees, not ignored on their own), `.claude/settings.local.json` (personal settings).
 
-**The approver's name** (personal, not in a file): every approval is recorded with a name. If `git config sdlc.approver` is empty, ask once: "Which name should your
+## 5a. The approver's name
+
+Personal, not in a file: every approval is recorded with a name. If `git config sdlc.approver` is empty, ask once: "Which name should your
 approvals carry?" Propose the first name from `git config user.name`, and say when that looks like a handle, and that the records are committed, so in a public repo everyone
 can read the name. Then `git config sdlc.approver "<name>"`: it holds for this clone and its worktrees, and each teammate sets their own.
 
@@ -221,7 +240,7 @@ from the code with three sections:
 - `## Commands`: build, test, one test, run the app.
 - `## Architecture`: the layers, where the business rules live, then a repo map with one line per main folder.
   `sdlc:codebase-explorer` reads this map instead of the whole tree.
-- `## Releases`: how a merge reaches the users, in a line or two. Always ask it, also in a project that is set up but has no such section: **"How does a merge
+- `## Releases`: how a merge reaches the users, in a line or two. Always ask it as a question of its own, never as a row that is accepted with others, also in a project that is set up but has no such section: **"How does a merge
   reach your users?"** By itself after every merge; with a version that someone releases; through release branches; on fixed dates; or nobody uses it yet. Suggest the answer that the
   repo shows, and say from what: `git tag`, `gh release list`, workflows that deploy or publish and what starts them, branches like `release/*`.
   Write what happens and who or what starts it, e.g. "Users get a merge with the next version: a maintainer publishes a release on GitHub, and `release.yml` does the
