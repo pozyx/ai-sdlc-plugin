@@ -378,12 +378,16 @@ FAKE_GH = r"""#!/usr/bin/env bash
 offline() { echo 'Post "https://api.github.com/graphql": dial tcp: i/o timeout' >&2; exit 1; }
 [[ $FAKE_GH_MODE == down ]] && offline
 [[ $FAKE_GH_MODE == nocomments && "$1 $2" == "pr view" && " $* " == *comments* ]] && offline
+[[ $FAKE_GH_MODE == noinline && "$*" == *pulls/7/comments* ]] && offline
+[[ $FAKE_GH_MODE == noruns && "$*" == *actions/runs* ]] && offline
+[[ $FAKE_GH_MODE == norights && "$*" == *actions/runs* ]] && { echo "gh: Resource not accessible (HTTP 403)" >&2; exit 1; }
+[[ $FAKE_GH_MODE == nologs && "$1 $2" == "pr checks" && " $* " == *" --json "* ]] && offline
 case "$1 $2" in
   "pr checks")
     if [[ " $* " == *" --json "* ]]; then [[ $FAKE_GH_MODE == fail ]] && echo 222; exit 0; fi
     case $FAKE_GH_MODE in
       green|partheld) printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0 ;;
-      fail) printf 'build\tfail\t1s\thttps://x/job/222\t\n'; exit 1 ;;
+      fail|nologs) printf 'build\tfail\t1s\thttps://x/job/222\t\n'; exit 1 ;;
       mixed)  # one failed at once, another is pending for a few calls
         n=$(cat "$FAKE_GH_STATE" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_GH_STATE"
         (( n >= 4 )) && { printf 'build\tfail\t1s\thttps://x/job/222\t\nreview\tpass\t1s\thttps://x/job/444\t\n'; exit 1; }
@@ -402,7 +406,11 @@ case "$1 $2" in
         esac
         [[ $FAKE_GH_MODE == once ]] || (( n >= 4 )) && { printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0; }
         printf 'build\tpending\t0\thttps://x/job/333\t\n'; exit 8 ;;
-      nocomments) printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0 ;;
+      gone|laterheld)  # pending at first, then a new commit whose checks aren't listed
+        n=$(cat "$FAKE_GH_STATE" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_GH_STATE"
+        (( n >= 1 )) && { echo "no checks reported on the 'b' branch" >&2; exit 1; }
+        printf 'build\tpending\t0\thttps://x/job/333\t\n'; exit 8 ;;
+      nocomments|noinline|noruns|norights) printf 'build\tpass\t1s\thttps://x/job/111\t\n'; exit 0 ;;
       nopr) echo "GraphQL: Could not resolve to a PullRequest with the number of 7. (repository.pullRequest)" >&2; exit 1 ;;
       nochecks|held) echo "no checks reported on the 'b' branch" >&2; exit 1 ;;
       noauth) echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4 ;;
@@ -447,6 +455,11 @@ def script_cases():
         ("once", ["7"], 0, "Review text"), ("once", ["7", "--now"], 0, "Review text"),
         ("down", ["7"], 2, "GitHub can't be reached"), ("down", ["7", "--now"], 2, "GitHub can't be reached"),
         ("nocomments", ["7"], 2, "GitHub can't be reached"),  # all green, but the last calls fail
+        ("noinline", ["7"], 2, "GitHub can't be reached"),
+        ("noruns", ["7"], 2, "GitHub can't be reached"),  # green, but not known whether GitHub holds others
+        ("norights", ["7"], 0, "Review text"),  # GitHub answered: this token may not read the runs
+        ("nologs", ["7"], 1, "GitHub can't be reached"),  # a failed check stays one, also without its log
+        ("gone", ["7"], 2, "No checks listed"), ("laterheld", ["7"], 2, "Approve workflows to run"),
         ("nopr", ["7"], 2, "Could not resolve to a PullRequest"),
     ]
 
