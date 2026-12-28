@@ -45,7 +45,7 @@ commands a run needs, because the allow rules in `.claude/settings.json` don't c
 **One security setting is loosened there, on purpose.** On a PR by someone without write access, the action blocks every command
 that runs its code (`restrict_untrusted_prs`), and it counts Claude as such. The template turns that off for PRs that Claude
 itself opened, and only those; otherwise it couldn't build or test when asked for a change there. Such a PR may carry code that
-a stranger's issue asked for, so read it before starting another run on it. Setup asks about this setting on its own.
+a stranger's issue asked for, so read it before starting another run on it. Setup says so when it offers `@claude`.
 
 After Claude pushes to an open PR, GitHub may hold its checks until someone with write access starts them on the PR's page
 ("Approve workflows to run"). That runs the PR's code too, so read the change first. It isn't the review approval.

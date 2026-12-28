@@ -322,12 +322,15 @@ the user wants one, offer Chrome's own tool, for this user in this project. It n
    `${CLAUDE_PLUGIN_ROOT}/templates/github/claude.yml` → `.github/workflows/claude.yml` as its first comment says, and leave that
    comment out; the file from `/install-github-app` has the same name, so show the diff. The plugin's address comes
    from `claude plugin marketplace list`, and `{{pluginTag}}` is the release to run: `v<version>` of the installed plugin, if
-   `git ls-remote --tags <address>` has it, else the newest one there (none: say so and skip this). It stays at that release until setup changes it; a marketplace in a local folder can't work on GitHub: say so and skip this. Then ask about one security setting
-   on its own, `restrict_untrusted_prs`: on a PR by someone without write access, the action blocks every command that runs
-   its code. It counts Claude as such, so when asked for a change on a PR it opened, Claude couldn't build or test. The template
-   turns that off for Claude's own PRs only (proposed). The risk that remains: such a PR may carry code that a stranger's
-   issue asked for, so someone reads it before starting another run on it. If they don't want that, remove the line
-   and its comment: Claude then says that it couldn't test, and only the PR's CI does. Either way, after a push by Claude to an
+   `git ls-remote --tags <address>` has it, else the newest one there (none: say so and skip this). It stays at that release until setup changes it; a marketplace in a local folder can't work on GitHub: say so and skip this.
+   **Say in one line of that question, without asking about it:** "It may build and test on pull requests it opened itself; such a PR can carry code that a stranger's issue asked for, so read it before
+   you start another run on it." (`restrict_untrusted_prs`: on a PR by someone without write access the action blocks every command that runs its code, and it counts Claude as
+   such. The template turns that off for Claude's own PRs only; without it Claude couldn't test a change asked for there. Only if the user objects, remove the line and its comment.)
+   **An app that Claude starts there** (`app` in the profile) needs an allow rule for exactly the command that `unattended.md` describes ("Verify"): the variables of `app.env` in the profile's
+   order, then `app.start`, with the first port of `app.ports` and `/tmp/sdlc-app-1` for `{port}` and `{dataDir}`, and a second one with the next port and `/tmp/sdlc-app-2`, e.g.
+   `Bash(DATA_DIR=/tmp/sdlc-app-1 npm start -- --port 5301 *)`. A rule without the variables doesn't cover the command. Never a `*` for a value: it also matches spaces, so the rule would allow
+   other commands. With `{dataDir}`, also `Bash(mkdir -p /tmp/sdlc-app-1 /tmp/sdlc-app-2)`.
+   After a push by Claude to an
    open PR, GitHub may hold the checks until someone with write access starts them on the PR's page ("Approve workflows to run").
    That runs the PR's code too, so they read the change first. It works once the file is on `<default>`.
 

@@ -1939,7 +1939,7 @@ def template_cases():
 def setup_text_cases():
     """What /sdlc:setup writes and says fits the rest of the plugin."""
     skill = _text(os.path.join(PLUGIN, "skills", "setup", "SKILL.md"))
-    ask = re.findall(r"`Bash\(([^)`]*)\)`", re.search(r"^- `permissions\.ask`:(.*?)^- `permissions\.deny`", skill, re.S | re.M).group(1))
+    ask = re.findall(r"`Bash\(([^)`]*)\)`", re.search(r"^- `permissions\.ask`:(.*?)(?:An older setup|^- `permissions\.deny`)", skill, re.S | re.M).group(1))
     allow = re.findall(r"`Bash\(([^)`]*)\)`", re.search(r"^- `permissions\.allow`:(.*?)^- `permissions\.ask`", skill, re.S | re.M).group(1))
     used = set()
     for folder in ("skills", "rules", "agents"):

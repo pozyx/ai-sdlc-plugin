@@ -2,8 +2,8 @@
 # process, with the pull request as the only gate (the plugin's unattended.md). /sdlc:setup fills it from the project
 # profile and installs it as .github/workflows/claude.yml, when the user wants it:
 # - {{setup}}: the steps that install the stack's toolchain and the project's dependencies.
-# - {{commands}}: the allow rules for the profile's commands (build, test, format, and app.start's command without its
-#   environment variables), e.g. Bash(npm test *),Bash(npm run build *).
+# - {{commands}}: the allow rules for the profile's commands, e.g. Bash(npm test *),Bash(npm run build *): build, test, format, and
+#   app.start with its environment variables and exact values, once for each of the two instances (setup, step 9).
 # - {{marketplaceUrl}}, {{pluginTag}} and {{plugin}}: where the plugin comes from, e.g. https://github.com/<owner>/<repo>.git,
 #   its release v1.2.3, and sdlc@<marketplace>. It must be a git host the runner can read.
 # Without a web UI to check, the step "Install the browser tool", the --mcp-config line and mcp__chrome-devtools go.

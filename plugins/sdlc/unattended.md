@@ -25,7 +25,8 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
   proof of the order, and the machine is thrown away at the end.
 - **Plan:** no plan mode. Write `plan.md` directly, and change no code before it is committed.
 - **Verify:** with browser tools, do the smoke test as the skill says. Start the app with
-  `<command> > <log file> 2>&1 &`, because background tasks are off, and stop it afterwards by the process that listens on its port (`ss -ltnp`; `$!` can be another one). A browser step you can't run gets the result "Not run (unattended)", never Pass.
+  the exact values the workflow allows, or it is refused: the variables of `app.env` in the profile's order, then `app.start`; `{port}` is the first port of `app.ports` and `{dataDir}` is
+  `/tmp/sdlc-app-1` (`mkdir -p /tmp/sdlc-app-1 /tmp/sdlc-app-2` first), for a control instance the next port and `/tmp/sdlc-app-2`. So `<variables> <command> > <log file> 2>&1 &`, because background tasks are off, and stop it afterwards by the process that listens on its port (`ss -ltnp`; `$!` can be another one). If the start is refused, don't try other spellings. A browser step you can't run gets the result "Not run (unattended)", never Pass.
   A row only the PR's CI can check gets "Left to CI: `<check name>` on the PR" and what it must show, never Pass and never
   "open until …": nobody edits the file after the merge. Only if that check really runs it; list it in the PR too. If a stage fails and you
   can't fix it, stop as under "Unclear". Never end the run on red tests: the hook sends it back only once for the same code. First take back the code that breaks
