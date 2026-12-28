@@ -5,8 +5,8 @@ What changes for people who use the plugin. The version is the one in `plugins/s
 
 ## 0.15.0
 
-**Run `/sdlc:setup` again in a project that is already set up.** It asks for the name on your approvals, replaces a permission rule that asked too often, and allows Claude to start a review check
-again.
+**Run `/sdlc:setup` again in a project that is already set up.** It asks for the name on your approvals, replaces a permission rule that asked too often, allows Claude to start a review check
+again, and changes the `@claude` workflow so that it can start your app.
 
 What works differently:
 
@@ -25,9 +25,11 @@ What works differently:
 Fixed:
 
 - The guard no longer stops everyday commands: text inside a `sed` script that looks like a path, copying **from** a protected path, a temporary folder in a variable. Its message says which path it means.
-  It now also notices a `sed` script that writes to a protected file.
+  It now also notices a `sed` script that writes to a protected file, and a protected path put together from a variable that is set twice.
 - The retro misses no commits of its first day, sees the whole history in every time zone, and reads process-log entries of several lines in full. It reads records of past sessions only
   after your yes, and shows you what it quotes.
+- `@claude` can start your app for its smoke test. The start command comes from the project profile on the default branch, and on a pull request by someone without write access it is refused, like the build
+  and the tests.
 - `@claude` says only what is true about approvals, and where held checks are started.
 - The review gate says what to do for a pull request in another repository.
 - Smaller gaps with urgent fixes, undoing, pausing, splitting and release notes.

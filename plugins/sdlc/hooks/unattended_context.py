@@ -23,7 +23,9 @@ def unattended() -> bool:
 def main() -> int:
     if unattended():
         with open(UNATTENDED, encoding="utf-8") as f:
-            print(f.read().replace("${CLAUDE_PLUGIN_ROOT}", cfg.PLUGIN_ROOT).strip())
+            text = f.read().replace("${CLAUDE_PLUGIN_ROOT}", cfg.PLUGIN_ROOT)
+        # Filled in, because the workflow's allow rule has the full path. Outside GitHub it stays, and the script isn't there.
+        print(text.replace("${RUNNER_TEMP}", os.environ.get("RUNNER_TEMP") or "${RUNNER_TEMP}").strip())
     return 0
 
 

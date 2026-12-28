@@ -25,8 +25,9 @@ wins over the plugin's always-on instructions ("The sdlc process") and its skill
   proof of the order, and the machine is thrown away at the end.
 - **Plan:** no plan mode. Write `plan.md` directly, and change no code before it is committed.
 - **Verify:** with browser tools, do the smoke test as the skill says. Start the app with
-  the exact values the workflow allows, or it is refused: the variables of `app.env` in the profile's order, then `app.start`; `{port}` is the first port of `app.ports` and `{dataDir}` is
-  `/tmp/sdlc-app-1` (`mkdir -p /tmp/sdlc-app-1 /tmp/sdlc-app-2` first), for a control instance the next port and `/tmp/sdlc-app-2`. So `<variables> <command> > <log file> 2>&1 &`, because background tasks are off, and stop it afterwards by the process that listens on its port (`ss -ltnp`; `$!` can be another one). If the start is refused, don't try other spellings. A browser step you can't run gets the result "Not run (unattended)", never Pass.
+  `python3 ${RUNNER_TEMP}/sdlc/start_app.py 1`, exactly like this and as a command of its own. A control instance needs its worktree inside the project, or it is refused: `.claude/worktrees/control`, then
+  `cd .claude/worktrees/control && python3 ${RUNNER_TEMP}/sdlc/start_app.py 2`. The script starts `app.start`, as the default branch's profile has it, in the background with an empty data folder, waits until it answers, and prints the address, the process and the log. Stop it
+  afterwards by the process that listens on its port (`ss -ltnp`). If it is refused, the PR is by someone without write access, and its code may not run here: the steps are "Not run". A browser step you can't run gets the result "Not run (unattended)", never Pass.
   A row only the PR's CI can check gets "Left to CI: `<check name>` on the PR" and what it must show, never Pass and never
   "open until …": nobody edits the file after the merge. Only if that check really runs it; list it in the PR too. If a stage fails and you
   can't fix it, stop as under "Unclear". Never end the run on red tests: the hook sends it back only once for the same code. First take back the code that breaks

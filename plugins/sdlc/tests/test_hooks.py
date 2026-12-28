@@ -1590,7 +1590,7 @@ def gap_cases():
     yield "- PR #9 (open): Tags; closes #37 Tags" in out, "      Start the branch's PR named"
 
     known = {"ciCheck", "reviewCheck", "defaultBranch", "setup", "build", "test", "requiredApprovals", "lastPushApproval",
-             "commands", "marketplaceUrl", "pluginTag", "plugin", "cron", "checks",
+             "commands", "marketplaceUrl", "pluginTag", "plugin", "pluginFolder", "cron", "checks",
              "entityNumber", "description"}  # the last two: claude-code-action's own, in branch_name_template
     for path in sorted(glob.glob(os.path.join(PLUGIN, "templates", "**", "*"), recursive=True)):
         if not os.path.isfile(path):

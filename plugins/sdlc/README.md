@@ -22,6 +22,7 @@ small and urgent changes, costs, updating, removing, making it your own, trouble
 | `instructions.md` | Always on, through the SessionStart hook: the chain, what counts as approval, the build, subagent routing, one question per message, commands that ask, process ideas |
 | `other-ways.md` | Read when needed: [small and urgent changes, undoing, pausing, dropping, splitting](https://github.com/pozyx/ai-sdlc-plugin#not-everything-takes-the-full-way) |
 | `unattended.md` | Added to `instructions.md` in an [unattended run](#unattended-runs): what replaces the approvals in chat |
+| `unattended/start_app.py` | Starts the app for the smoke test of an `@claude` run |
 | `rules/` | Path-scoped rules, added the first time a conversation touches a matching file: `work-items.md` (branches, gates, what a late change reopens), `github.md` |
 | `templates/` | For `/sdlc:setup`: the Claude review workflow, the `@claude` workflow, the maintenance workflow, a ruleset, a CI workflow, and skeletons of the process docs |
 
@@ -41,6 +42,9 @@ test runs too; without one, the PR lists its steps as not run.
 `/sdlc:setup` offers the workflow for it (`templates/github/claude.yml`, for `claude-code-action`): it loads the plugin at a fixed release, sets
 the variable, turns background tasks off, checks out the full history, installs the project's tools, and allows the
 commands a run needs, because the allow rules in `.claude/settings.json` don't count in a folder nobody has marked as trusted.
+
+For the smoke test it starts the app with the plugin's `unattended/start_app.py`, because Claude Code asks about a command that goes on in the background and nobody can answer. Only this
+workflow allows the script. It takes `app` from the profile **on the default branch**, so a change to it counts there once it is merged; the app itself is the PR's code, as with the tests.
 
 **One security setting is loosened there, on purpose.** On a PR by someone without write access, the action blocks every command
 that runs its code (`restrict_untrusted_prs`), and it counts Claude as such. The template turns that off for PRs that Claude
