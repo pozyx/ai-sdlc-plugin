@@ -251,16 +251,20 @@ Your approvals are the limit, not the building, so there is no command that buil
 
 ## What it costs
 
-The plugin is free. What it uses is your Claude usage: it counts towards your subscription's limits, or is billed if you work with an API key. A few figures, measured in one small web
-app in 2026, as what the usage would cost at API prices. Expect more in a bigger project.
+The plugin is free. What it uses is your Claude usage: it counts towards your subscription's limits, or is billed if you work with an API key. A few figures, measured in small
+projects in 2026, as what the usage would cost at API prices. Expect more in a bigger project.
 
 | | Measured |
 |---|---|
 | Review by Claude on GitHub | $0.43 to $0.83 for each push to a pull request |
-| `@claude` on a small issue, from the issue to the pull request | about $1.60 |
-| Maintenance check | about $0.20 to $0.80 a run |
+| `@claude`, the full way from the issue to the pull request | about $1.60 to $3.35, up to 8 minutes |
+| `@claude`, the short way for a small change | $0.54 to $0.62, 1.5 minutes |
+| `@claude`, a change asked for on its pull request | about $1.00, 3 minutes |
+| Maintenance check | about $0.20 to $0.80 a run, 1 to 2 minutes |
+| A retro | about $2.50 |
 
-Work in the chat isn't in the table, because it wasn't measured. The full way uses more than just asking Claude for a change: it writes and reads the files, and each review is done by a
+**In the chat** one regular feature took 27 minutes from the idea to the merge, the reading included. It used 45,500 output tokens, wrote 158,000 tokens to the cache and read 12.2 million from
+it; the helper agents, such as the reviewer, come on top. Most of it is reading the conversation again at every step, which is what `/clear` saves. The full way uses more than just asking Claude for a change: it writes and reads the files, and each review is done by a
 fresh agent. GitHub also counts the minutes its machines run; for public repositories they are free.
 
 **To use less:**

@@ -3,6 +3,37 @@
 What changes for people who use the plugin. The version is the one in `plugins/sdlc/.claude-plugin/plugin.json`; from 0.10.0 on, each has a
 [release](https://github.com/pozyx/ai-sdlc-plugin/releases). How to update: [README](README.md#update).
 
+## 0.15.0
+
+**Run `/sdlc:setup` again in a project that is already set up.** It asks for the name on your approvals, replaces a permission rule that asked too often, allows Claude to start a review check
+again, and corrects the rules with which `@claude` starts your app.
+
+What works differently:
+
+- **Tests that stay red:** the first time, a turn on red tests is sent back as before. If the same code is still red then, the turn ends with a warning instead of being held again and again, and the tests run again only
+  when the code changes. Verify and the pull request still need green tests.
+- **The session title** names the item that the session works on, not the branch that the folder happens to be on. It also shows `[intent] new idea`, `[retro]` and `[setup]` at once,
+  and `[small]` for a small change that began as an idea or that a new session continues. The status line still shows the branch's item.
+- **Question boxes** hold one question each; a hook refuses more.
+- **Setup** opens with its six steps and says which one it is at. It always asks whether others approve, also when nobody else has access yet, and how a merge reaches your users. It no longer
+  asks about the security setting of `@claude`, but says the risk in one line.
+- **Looking at a repository** with `gh repo view` or `list` no longer asks. The `gh repo` commands that change something do.
+- **Approvals** carry one name in every file: `git config sdlc.approver`, each person's own.
+- **A review check that posted no review** is started again once, by itself.
+- **After a merge or a pause** you are back on an up-to-date default branch, and an app that is running doesn't pick up old files in between.
+
+Fixed:
+
+- The guard no longer stops everyday commands: text inside a `sed` script that looks like a path, copying **from** a protected path, a temporary folder in a variable. Its message says which path it means.
+  It now also notices a `sed` script that writes to a protected file.
+- The retro misses no commits of its first day, sees the whole history in every time zone, and reads process-log entries of several lines in full. It reads records of past sessions only
+  after your yes, and shows you what it quotes.
+- `@claude` says only what is true about approvals, and where held checks are started.
+- The review gate says what to do for a pull request in another repository.
+- Smaller gaps with urgent fixes, undoing, pausing, splitting and release notes.
+
+README: more figures on what it costs, the work in the chat included.
+
 ## 0.14.0
 
 - Waiting for a pull request's checks no longer ends early when a call to GitHub fails, for example on a network timeout: it asks again. If GitHub can't be reached,

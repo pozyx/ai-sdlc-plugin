@@ -19,7 +19,7 @@ small and urgent changes, costs, updating, removing, making it your own, trouble
 | agents | `sdlc:code-reviewer` (read-only, git only), `sdlc:test-writer` (tests from ACs, red first), `sdlc:codebase-explorer` (cheap "where is" lookups) |
 | hooks | See [Hooks](#hooks) |
 | `bin/` | `sdlc-pr-status <pr>` (waits for a PR's checks, then shows results, failed logs and comments), `sdlc-retro-gather [date]` (the facts a retro starts from), `sdlc-statusline [--then '<cmd>']` (the work item's phase for the status line, on a line above the user's own; settings point at the stub `${CLAUDE_PLUGIN_DATA}/sdlc-statusline` that the SessionStart hook keeps up to date, because a status line doesn't get `bin/` on its PATH) |
-| `instructions.md` | Always on, through the SessionStart hook: the chain, what counts as approval, the build, subagent routing, one question per message, process ideas |
+| `instructions.md` | Always on, through the SessionStart hook: the chain, what counts as approval, the build, subagent routing, one question per message, commands that ask, process ideas |
 | `other-ways.md` | Read when needed: [small and urgent changes, undoing, pausing, dropping, splitting](https://github.com/pozyx/ai-sdlc-plugin#not-everything-takes-the-full-way) |
 | `unattended.md` | Added to `instructions.md` in an [unattended run](#unattended-runs): what replaces the approvals in chat |
 | `rules/` | Path-scoped rules, added the first time a conversation touches a matching file: `work-items.md` (branches, gates, what a late change reopens), `github.md` |
