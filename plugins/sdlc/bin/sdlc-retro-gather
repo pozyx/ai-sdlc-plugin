@@ -23,6 +23,10 @@ if [[ -z "$since" ]]; then
   last=$(ls docs/retros/*.md 2>/dev/null | sed -n 's#.*/\([0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}\)[^/]*\.md$#\1#p' | sort | tail -1)
   since="${last:-1970-01-01}"
 fi
+# For git: from midnight on, because it reads a date alone as "that day at the present time". Empty for the whole history:
+# midnight on 1970-01-01 is before the oldest time git knows, in time zones east of Greenwich, and it would find nothing.
+from=""
+[[ "$since" > "1970-01-02" ]] && from="$since 00:00"
 
 echo "## Period"
 echo "since $since (until $(date +%F)), branch $(git branch --show-current)"
@@ -30,7 +34,15 @@ echo "since $since (until $(date +%F)), branch $(git branch --show-current)"
 echo
 echo "## Open process-log lines (docs/process-log.md)"
 if [[ -f docs/process-log.md ]]; then
-  grep -E '^- [0-9]{4}-' docs/process-log.md || echo "(none)"
+  # Whole entries: the line with the date, the lines that go on, and indented ones after a blank line.
+  awk '
+    /^- [0-9][0-9][0-9][0-9]-/ { entry = 1; gap = 0; any = 1; print; next }
+    !entry { next }
+    /^[ \t]*$/ { gap = 1; next }
+    /^[ \t]/ { if (gap) print ""; gap = 0; print; next }
+    gap || /^(#|[-*] )/ { entry = 0; next }
+    { print }
+    END { if (!any) print "(none)" }' docs/process-log.md
 else
   echo "(no docs/process-log.md)"
 fi
@@ -52,7 +64,7 @@ fi
 
 echo
 echo "## Work items touched since $since (and their review.md)"
-items=$(git log --since="$since" --name-only --format= -- docs/work | sed -n 's#^docs/work/\([0-9][^/]*\)/.*#\1#p' | sort -u)
+items=$(git log ${from:+--since="$from"} --name-only --format= -- docs/work | sed -n 's#^docs/work/\([0-9][^/]*\)/.*#\1#p' | sort -u)
 if [[ -z "$items" ]]; then
   echo "(none)"
 else
@@ -116,7 +128,7 @@ fi
 
 echo
 echo "## Commits to the process since $since"
-git log --since="$since" --format='%h %ad %s' --date=short -- CLAUDE.md '*/CLAUDE.md' .claude docs/process-log.md \
+git log ${from:+--since="$from"} --format='%h %ad %s' --date=short -- CLAUDE.md '*/CLAUDE.md' .claude docs/process-log.md \
   ${plugin_src:+"$plugin_src"} | head -60
 
 echo
