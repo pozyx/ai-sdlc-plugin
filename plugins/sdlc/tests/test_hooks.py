@@ -1046,6 +1046,7 @@ def phase_cases():
         yield prompt(f"else-{i}", desk, text) == {}, f"      Title the branch's item isn't what this is about: nothing ({text})"
     for i, text in enumerate(["Continue", "ok, continue", "continue with #37", "please look at #37", "Go on"]):
         yield prompt(f"it-{i}", desk, text) != {}, f"      Title about the branch's item: set it ({text})"
+    prompt("look", desk, "hi")
     looking = [title("Bash", {"command": c}, sid="look") for c in ("git log", "cat docs/work/37-due-date-filter/spec.md")]
     yield looking == ["", ""], "      Title a session that only looks around: nothing"
     yield "[done] #37" in title("Bash", {"command": "git add -A && git commit -m x"}, sid="look"), "      Title ...until it commits to the item's branch"
@@ -1114,7 +1115,7 @@ def started_phase_cases():
 
     write(item, "intent.md", ok)
     write(item, "spec.md", ok)
-    yield typed("hi") == "[spec ✓] #44 pkg", "      Begin nothing started: from the files"
+    yield typed("continue") == "[spec ✓] #44 pkg", "      Begin nothing started: from the files"
     yield skill("sdlc:verify") == "", "      Begin a skill that isn't due: nothing"
     yield skill("other:plan-work") == "" and typed("/plan-work 44") == "", "      Begin another plugin's or an unprefixed skill: nothing"
     yield skill("sdlc:plan-work", agent_id="a1") == "" and bash() == "", "      Begin inside a subagent: nothing"
@@ -1220,8 +1221,8 @@ def intent_start_cases():
         return hook(sid, hook_event_name="PreToolUse", tool_name="Skill",
                     tool_input={"skill": "sdlc:intent", "args": args}, **extra)
 
-    def bash(sid="i1"):
-        return hook(sid, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "git status"})
+    def bash(sid="i1", command="git status"):
+        return hook(sid, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": command})
 
     for i, (text, want) in enumerate([("/sdlc:intent", "[intent] new idea"), ("/sdlc:intent export to csv", "[intent] new idea"),
                                       ("/sdlc:intent 3 columns in the export", "[intent] new idea"), ("/sdlc:retro", "[retro]"),
@@ -1269,7 +1270,7 @@ def intent_start_cases():
     yield bash("i4") == "" and typed("an answer", "i4") == "", "      Intent ...and it stays while that item doesn't move"
     write(root, "docs/work/40-new/spec.md", draft)
     write(root, "docs/work/40-new/spec.md", ok)
-    yield bash("i4") == "[spec ✓] #40 new", "      Intent given up, the branch's item moves on: its title again"
+    yield bash("i4", "sed -i s/draft/approved/ docs/work/40-new/spec.md") == "[spec ✓] #40 new", "      Intent given up, the branch's item moves on: its title again"
     for name in ("plan.md", "verify.md"):
         write(root, f"docs/work/40-new/{name}", ok)
     write(root, "docs/work/40-new/review.md", "# R\n\nApproved for merge by A on 2026-12-22 (in chat)\n")
@@ -1447,7 +1448,7 @@ def same_label_cases():
     yield step("merged and pulled", "[done] #37 tabs", **bash)
     yield step("the next intent", "[intent] #38", **typed("/sdlc:intent 38"))
     git(root, "switch", "-q", "37-tabs")
-    yield step("another item's branch", "[done] #37 tabs", **bash)
+    yield step("another item's branch", "[done] #37 tabs", **{**bash, "tool_input": {"command": "git switch 37-tabs"}})
     yield step("an intent from there", "[intent] #39", **typed("/sdlc:intent 39"))
     yield step("another session, nothing started", "[done] #37 tabs", sid="other", **typed("continue"))
 

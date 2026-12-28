@@ -31,9 +31,12 @@ them too.
 
 A squash merge done by hand leaves a team item at "approval": its commits aren't in origin/<default>.
 
+Not every session in a folder works on the branch's item (it may be a release or the setup): phase_title.py notes in the session's
+state which one it works on, and asks for a title only for that one. The status line belongs to the folder and always shows it.
+
 What a session shows is decided here once, in advance(), for the session title (phase_title.py) and the status line
-(bin/sdlc-statusline) alike: the branch's item, an intent that has no folder yet ("[intent] #37"), or the session's last
-item after its branch was left. phase_title.py runs it on every event, in the app and in a terminal, and saves the
+(bin/sdlc-statusline) alike: the branch's item, an intent that has no folder yet ("[intent] #37", "[intent] new idea"), a retro
+or the setup, or the session's last item after its branch was left. phase_title.py runs it on every event, in the app and in a terminal, and saves the
 result per session (title-<session>.json in the plugin's data folder); the status line runs it on that saved state.
 
 No gh call and no network, so the status line can run it after every message.
@@ -51,6 +54,7 @@ from plugin_rules import state_dir
 
 STAGES = ("intent", "spec", "plan")
 DUE_NEXT = {"intent ✓": "spec", "spec ✓": "plan", "build": "verify", "verify ✓": "review"}
+NEW_IDEA = "[intent] new idea"
 STARTED_FILE = "sdlc-started.json"
 APPROVED = re.compile(r"^Status:[ \t]*(?:(?:re-)?approved|unattended)\b", re.IGNORECASE | re.MULTILINE)
 DROPPED = re.compile(r"^Status:[ \t]*dropped\b", re.IGNORECASE | re.MULTILINE)
@@ -66,10 +70,16 @@ def branch(root: str) -> str:
         return ""
 
 
-def work_items(root: str, branch_name: str) -> list[str]:
-    """The work-item folders named by the issue number the branch's last segment starts with (4-tags -> docs/work/4-*)."""
+def issue_of(branch_name: str) -> str:
+    """The issue number the branch's last segment starts with, "" without one."""
     num = re.match(r"(?:issue-)?(\d+)-", branch_name.split("/")[-1])
-    found = sorted(glob.glob(os.path.join(root, "docs", "work", f"{num.group(1)}-*"))) if num else []
+    return num.group(1) if num else ""
+
+
+def work_items(root: str, branch_name: str) -> list[str]:
+    """The work-item folders named by the branch's issue number (4-tags -> docs/work/4-*)."""
+    num = issue_of(branch_name)
+    found = sorted(glob.glob(os.path.join(root, "docs", "work", f"{num}-*"))) if num else []
     return [f for f in found if os.path.isdir(f)]
 
 
@@ -99,16 +109,20 @@ def merged(root: str, branch_name: str = "") -> bool:
 
 
 def small_change(root: str, branch_name: str, state: dict) -> str:
-    """'[small] #37 slug' when the intent this session showed turned into a small change, else ''.
+    """'[small] #37 slug' for a small change: the intent this session showed turned into one, or the user continues one; else ''.
 
     The sign: the issue's branch has a commit of its own, made since the intent started ("tips"), and still no folder (an intent is
     committed with its folder). A small change that grew gets an intent on a branch with commits: that one stays an intent.
-    Only after "[intent] #37", so a branch that merely starts with a number isn't taken for one."""
+    Only after "[intent] #37", after an idea (its issue got its number later), or when the user said to continue it ("continued"),
+    so a branch that merely starts with a number isn't taken for one."""
     num = re.fullmatch(r"\[intent\] #(\d+)", state.get("label", ""))
     own = re.match(r"(?:issue-)?(\d+)-(.+)", branch_name.split("/")[-1])
-    if not num or not own or own.group(1) != num.group(1) or _in_default(root, branch_name) is not False:
+    if not own or _in_default(root, branch_name) is not False:
         return ""
-    if _tip(root, branch_name) in state.get("tips", []):
+    if num or state.get("label") == NEW_IDEA:
+        if num and own.group(1) != num.group(1) or _tip(root, branch_name) in state.get("tips", []):
+            return ""
+    elif state.get("continued") != own.group(1):
         return ""
     return f"[small] #{own.group(1)} {own.group(2)}"
 
@@ -240,7 +254,8 @@ def _session_file(session_id: str) -> str:
 
 
 def load_session(session_id: str) -> dict:
-    """What the session showed last: "label", the "branch" of its item, "over" (see advance()), "told" (the title)."""
+    """What the session showed last: "label", the "branch" of its item, "over" (see advance()), "told" (the title),
+    and phase_title.py's "works", "continued" and "at"."""
     try:
         data = json.loads(_read(_session_file(session_id)) or "{}") if session_id else {}
     except ValueError:
@@ -255,8 +270,9 @@ def save_session(session_id: str, state: dict) -> None:
         json.dump(state, f)
 
 
-def advance(root: str, state: dict, intent: str = "") -> dict:
-    """The session's state now, given its last one; intent = the issue number when the intent skill starts just now.
+def advance(root: str, state: dict, intent: str = "", start: str = "") -> dict:
+    """The session's state now, given its last one; intent = the issue number when the intent skill starts just now, start = the
+    label of something that starts without a number: an idea, a retro, the setup.
 
     - An intent for an issue without a folder shows as "[intent] #<n>". On another item's branch, whose label it
       replaces ("over"), it stays until that label changes or the branch does.
@@ -268,7 +284,9 @@ def advance(root: str, state: dict, intent: str = "") -> dict:
     name = branch(root)
     own = label(root, name)
     if intent and not work_items(root, f"{intent}-"):
-        return {**state, "label": f"[intent] #{intent}", "branch": "", "over": own, "tips": _tips(root)}
+        start = f"[intent] #{intent}"
+    if start:
+        return {**state, "label": start, "branch": "", "over": own, "tips": _tips(root)}
     if state.get("over") and state["over"] == own:
         return state
     if own:

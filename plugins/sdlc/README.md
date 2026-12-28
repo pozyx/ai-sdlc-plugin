@@ -73,16 +73,17 @@ The workflow's token can write issues but no code. GitHub turns schedules off in
 
 In the desktop app the session title shows where the work item stands, e.g. `[build] #37 due-date-filter`; in a
 terminal, the status line can show the same (`/sdlc:setup` offers it). Both come from the same logic (`advance()` in
-`hooks/phase.py`), so everything below holds for both. The title changes when Claude sets it; the status line when the
+`hooks/phase.py`), so what a stage is called holds for both. The status line shows the item of the folder's branch. The title is set
+only for the item that the session works on, so a session about a release isn't named after a branch it happens to be on. The title changes when Claude sets it; the status line when the
 terminal next refreshes it.
 
-- **When it appears:** when `/sdlc:intent <n>` starts, as `[intent] #<n>`; the full title follows once the work item has
-  its branch and folder, i.e. when `intent.md` is first written. Without an issue number it waits for the file. On a
-  branch without a work item a session that hasn't worked on one shows nothing.
+- **When it appears:** when `/sdlc:intent <n>` starts, as `[intent] #<n>`, or as `[intent] new idea`; the full title follows once the work item has
+  its branch and folder, i.e. when `intent.md` is first written. On an item that is under way: when a stage starts, when you say "continue" or name its
+  number (`#37`), or when the session edits its files, commits on its branch or switches to it. A retro shows `[retro]` and the setup `[setup]`.
 - **What it says:** worked out from the work-item files' `Status` lines. `[intent]`, `[spec]`, `[plan]`,
   `[verify]`, `[review]`: that stage is in progress. `[intent ✓]`, `[spec ✓]`, `[verify ✓]`: that stage is approved and
   the next one hasn't started. `[build]`: the plan is approved and there's no
-  `verify.md` yet. `[dropped]`: the item was dropped. `[small]`: the intent became a small change, shown from its branch's first commit on, and `[done]` once its merge is
+  `verify.md` yet. `[dropped]`: the item was dropped. `[small]`: the intent or the idea became a small change, shown from its branch's first commit on, also when a new session continues it, and `[done]` once its merge is
   pulled. `[approval]` (team mode): the PR waits for a teammate's approval on GitHub. `[done]`: approved for
   merge (solo), or merged into the default branch as the last fetch saw it (team; `/sdlc:review-work` merges with
   `--merge`, while a squash or rebase merge done by hand on GitHub leaves the item at `[approval]`).
@@ -163,7 +164,7 @@ does the opposite: the guards ask or block until it is fixed.
 | `review_record.py` | SubagentStop on `sdlc:code-reviewer` | Records the commit the review saw (`Reviewed commit:` line) for the branches that contain it, also when the branch is checked out in another folder |
 | `format_on_edit.py` | PostToolUse on edits | Runs the profile's formatter; tells Claude to re-read a file it changed |
 | `plugin_rules.py` | PostToolUse on file tools | Adds a rule from `rules/` the first time a conversation touches a matching file |
-| `phase_title.py` | UserPromptSubmit; PreToolUse on Skill; PostToolUse on work-item edits and every Bash command | Keeps the work item's phase for the session (`[build] #37 due-date-filter`), which the status line shows; in the desktop app, asks Claude to set the session title to it when it changes |
+| `phase_title.py` | UserPromptSubmit; PreToolUse on Skill; PostToolUse on work-item edits and every Bash command | Keeps the work item's phase for the session (`[build] #37 due-date-filter`), which the status line shows; in the desktop app, asks Claude to set the session title to it when it changes, for the item the session works on |
 | `code_changes.py` | PreToolUse, PostToolUse and PostToolUseFailure on Bash; PostToolUse on edits | Notes which session changed code, for the Stop hook |
 | `stop_tests.py` | Stop | Runs the tests when this session changed code since the last green run; a red run sends the turn back, and again whenever the code has changed and is still red. If the same code is red twice (a test that has to stay red for now), the turn ends with a warning, and the tests run again only when the code changes. Tests that take over 280 seconds are stopped, and it says that nothing was checked. Another session in the same folder isn't held for it |
 
