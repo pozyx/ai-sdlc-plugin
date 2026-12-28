@@ -2,7 +2,7 @@
 name: review-work
 description: Reviews a verified work item and takes it through the PR - runs a fresh code-reviewer, triages its findings with the user, opens the PR linked to the issue, waits for the automated checks, writes review.md, then asks for the merge approval and merges. Use when the user wants to review a work item, open or finish its PR, or continue a work item whose verify.md is approved but has no merged PR yet. Not for reviewing code outside a work item (use the sdlc:code-reviewer agent directly), for questions about a review or PR, for items that aren't verified yet, or for fixing review findings (that's the build stage).
 argument-hint: <issue number>
-allowed-tools: Bash(sdlc-pr-status *)
+allowed-tools: Bash(sdlc-pr-status *), Bash(gh run rerun --job *)
 ---
 
 # Review a work item and take it through the PR
@@ -87,7 +87,8 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
    do what its reason says; never work around it. Then, if the app offers it, bind the PR to the session (`get_status`,
    `bind_pr`) and ask the Auto-fix question if "PRs" in the sdlc instructions says so for this PR.
 5. **Wait for the checks** with one background `sdlc-pr-status <n>` ("PRs" in the sdlc instructions), also with
-   Auto-fix on. Red: report the failure with its log and stop; a fix goes back to step 3. Green: read the comments
+   Auto-fix on. Red: report the failure with its log and stop; a fix goes back to step 3. The one exception is a review check
+   that posted no review: start it again once ("PRs" there). Green: read the comments
    and reviews it shows. A review check that skipped itself because the PR changes the review workflow's own file is not a
    review (the action only runs when that file is identical to the default branch's): say so in `review.md`.
 6. **Finish `review.md`** (already finished, and in team mode pushed: only what follows below): the PR's link, every finding so far, the

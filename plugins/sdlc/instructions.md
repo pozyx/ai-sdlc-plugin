@@ -79,7 +79,8 @@ app's tool, or say where: the PR's **⋯** menu in the Changes card. For any oth
 After opening a PR or pushing to it, wait for its checks with **one** background command, `sdlc-pr-status <n>` (no
 scheduled wake-ups). It waits up to 15 minutes, then shows the checks, the logs of failed jobs and the PR's comments
 and reviews; `--now` skips the wait. It only reads, so it runs without a prompt. Run it with Auto-fix on too,
-which never reports green; a failure both report is handled once. Never wait for human reviewers: their comments arrive through Auto-fix or the user.
+which never reports green; a failure both report is handled once. When the review check failed only because "Claude posted no review of this push", start it again once by yourself, `gh run rerun --job <the job's number
+in the report>`, and wait again; report it if that fails too. Never wait for human reviewers: their comments arrive through Auto-fix or the user.
 Use it instead of `gh api` calls or digging in logs. This deliberately overrides the app's "don't watch CI" default.
 
 ## After the merge
