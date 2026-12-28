@@ -348,7 +348,7 @@ the user wants one, offer Chrome's own tool, for this user in this project. It n
    branch first (the review gate holds `gh pr create` until a review covers it), then push, write the PR's text to a file, and run
    `gh pr create … --body-file <file>` as a command of its own (the gate refuses it combined with others). Pushing
    workflow files needs the `workflow` scope on the `gh` token. Wait for the checks with `sdlc-pr-status <n>`. The merge
-   is the user's call. **Once it is merged in this session** (by you on their word, or they say so), go on by yourself: `git switch <default>`, `git pull`,
+   is the user's call. **Once it is merged in this session** (by you on their word, or they say so), go on by yourself: `git fetch origin <default>:<default>`, `git switch <default>`,
    wait for the CI run on `<default>`, then 9.4. A second `/sdlc:setup` is only for a merge that comes later. When a ruleset already covers `<default>` and this run changes it, do 9.4 before this commit: the
    changed file goes in this PR, and a loosening goes live before the PR is opened.
 4. **Ruleset**, once the CI check has run on `<default>` and the review check on a PR (it runs only there; the setup PR's own counts, also with its

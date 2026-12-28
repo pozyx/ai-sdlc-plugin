@@ -140,7 +140,8 @@ approval, also in a solo project. A hook enforces part of it: `gh pr create` is 
    `<default>`). If GitHub refuses the merge (e.g. an approval from someone without write access doesn't count), show
    its reason and stop. Keep the branch (the PR links to files on it). Check that the issue closed, then update the
    local `<default>`:
-   - In the main checkout: switch to `<default>` and pull.
+   - In the main checkout: update it before you switch, `git fetch origin <default>:<default>`, then `git switch <default>`. The other way round, the old files would be back
+     for a moment, and an app that restarts on changes would go on with them. If the fetch is refused (`<default>` has commits of its own here), say so and don't force it.
    - In a worktree session (`<default>` is checked out elsewhere): pull the main checkout instead,
      `git -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" pull --ff-only`, but only if it is
      on `<default>` with no uncommitted changes; otherwise say so. Keep it up to date: worktree sessions load the plugin

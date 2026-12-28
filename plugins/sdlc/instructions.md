@@ -85,7 +85,7 @@ Use it instead of `gh api` calls or digging in logs. This deliberately overrides
 ## After the merge
 
 A merge isn't always with the users yet. The project's CLAUDE.md says under `## Releases` how it gets there. After every merge, say in one line what is still
-needed, e.g. "Merged; users get it with the next release, which you start." Without that section: say that it's missing and that `/sdlc:setup` asks for it.
+needed, e.g. "Merged; users get it with the next release, which you start." If the project's app is running on this computer, add that it may need a restart to show the change. Without that section: say that it's missing and that `/sdlc:setup` asks for it.
 Never release, tag or deploy anything unasked; how it's done is the project's own way. An urgent fix isn't finished before users have it (`other-ways.md`).
 
 ## Process ideas
