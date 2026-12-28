@@ -470,7 +470,8 @@ def script_cases():
 
     def pr_status(numbered):  # each case counts its calls in a file of its own, so they can run side by side
         i, (mode, args, code, text) = numbered
-        budget = {"PR_STATUS_TIMEOUT": "20"} if mode in ("late", "mixed", "flaky") else {}  # room on a slow runner
+        # Room on a slow runner for the cases that must get past a wait.
+        budget = {"PR_STATUS_TIMEOUT": "20", "PR_STATUS_FIRST_WAIT": "20"} if mode in ("late", "mixed", "flaky", "once") else {}
         r = subprocess.run([os.path.join(BIN, "sdlc-pr-status"), *args], capture_output=True, text=True, timeout=30,
                            env={**env, "FAKE_GH_MODE": mode, "FAKE_GH_STATE": os.path.join(BASE, f"fake-gh-state-{i}"), **budget})
         out = r.stdout + r.stderr
