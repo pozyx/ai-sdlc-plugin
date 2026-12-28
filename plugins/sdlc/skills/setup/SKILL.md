@@ -23,7 +23,7 @@ a newer plugin version needs.
 - Otherwise **setup mode**. First show every proposal at once (step 1), and ask on its own only what is a real choice; the rest is
   accepted in one go. One question per message ("Questions" in the sdlc instructions). Before a write,
   show what will be written: the whole file, or the diff for a file that exists. Merge into existing files; never
-  overwrite, reorder or drop what is there (two exceptions: going back to solo removes the profile's two team keys, and a change to a fork replaces the plugin's address).
+  overwrite, reorder or drop what is there (three exceptions: the old ask rule `Bash(gh repo *)` is replaced (step 4), going back to solo removes the profile's two team keys, and a change to a fork replaces the plugin's address).
 - **Explain before asking.** The user may not know the process's terms. Each question first says in plain words what
   the setting is and what it does in this project ("What the settings mean", below), then the proposal and why, then
   the question. A file shown for approval gets a line per key or rule group under it, not just the JSON.
@@ -183,10 +183,14 @@ Merge into it:
   `Bash(git branch -a --no-merged *)` (the branch search in `work-items.md`; not `Bash(git branch *)` or
   `Bash(git branch -a *)`, which would also allow `-D`; git refuses `-D` together with `--no-merged`, exit 129, so
   this one only lists), `Bash(gh issue view *)`, `Bash(gh issue list *)`,
-  `Bash(gh pr view *)`, `Bash(gh pr list *)`, `Bash(gh pr checks *)`. The plugin's scripts: `Bash(sdlc-pr-status *)`,
+  `Bash(gh pr view *)`, `Bash(gh pr list *)`, `Bash(gh pr checks *)`, `Bash(gh repo view *)`, `Bash(gh repo list *)`; and `Bash(gh run rerun --job *)`, which starts a check again
+  whose review wasn't posted. The plugin's scripts: `Bash(sdlc-pr-status *)`,
   `Bash(sdlc-retro-gather)`, `Bash(sdlc-retro-gather *)`. Each profile command as `Bash(<command>)` and
   `Bash(<command> *)`; a format command up to its first `{`, e.g. `Bash(dotnet format *)`.
-- `permissions.ask`: `Bash(git push *)`, `Bash(gh pr merge *)`, `Bash(gh repo *)`, `Bash(gh api *)`.
+- `permissions.ask`: `Bash(git push *)`, `Bash(gh pr merge *)`, `Bash(gh api *)`, and the `gh repo` commands that change something:
+  `Bash(gh repo create *)`, `Bash(gh repo delete *)`, `Bash(gh repo edit *)`, `Bash(gh repo rename *)`, `Bash(gh repo archive *)`, `Bash(gh repo unarchive *)`,
+  `Bash(gh repo fork *)`, `Bash(gh repo sync *)`, `Bash(gh repo deploy-key *)`. An older setup wrote `Bash(gh repo *)`, which also stops the plugin's own `gh repo view` (an ask rule
+  wins over an allow rule): replace it with these.
 - `permissions.deny`: `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(git reset --hard *)`, `Bash(rm -rf *)`,
   `Read(./**/.env)`, `Read(./<path>/**)` for each sealed path, and files with real data the user names (e.g.
   `Read(./**/*.db)`). The hooks enforce more than these; the rules make the intent visible in `/permissions`.
