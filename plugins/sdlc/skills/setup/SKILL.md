@@ -315,7 +315,8 @@ the user wants one, offer Chrome's own tool, for this user in this project. It n
    that needs another tool also needs its setup step and allow rule), and `/sdlc:setup no maintenance` removes the file. In the
    `prompt` line, double an apostrophe (`''`): it stands in single quotes.
 3. **Commit and PR.** Commit the setup's files on the branch (ask first). Offer the PR: `sdlc:code-reviewer` reviews the
-   branch first (the review gate holds `gh pr create` until a review covers it), then push and `gh pr create`. Pushing
+   branch first (the review gate holds `gh pr create` until a review covers it), then push, write the PR's text to a file, and run
+   `gh pr create … --body-file <file>` as a command of its own (the gate refuses it combined with others). Pushing
    workflow files needs the `workflow` scope on the `gh` token. Wait for the checks with `sdlc-pr-status <n>`. The merge
    is the user's call. **Once it is merged in this session** (by you on their word, or they say so), go on by yourself: `git switch <default>`, `git pull`,
    wait for the CI run on `<default>`, then 9.4. A second `/sdlc:setup` is only for a merge that comes later. When a ruleset already covers `<default>` and this run changes it, do 9.4 before this commit: the

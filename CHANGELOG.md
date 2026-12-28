@@ -3,6 +3,14 @@
 What changes for people who use the plugin. The version is the one in `plugins/sdlc/.claude-plugin/plugin.json`; from 0.10.0 on, each has a
 [release](https://github.com/pozyx/ai-sdlc-plugin/releases). How to update: [README](README.md#update).
 
+## 0.14.0
+
+- Waiting for a pull request's checks no longer ends early when a call to GitHub fails, for example on a network timeout: it asks again. If GitHub can't be reached,
+  Claude says so and doesn't report a failed check.
+- Working alone, `/sdlc:review-work` pushes once less: the finished `review.md` goes to the pull request together with your merge approval. That saves an automated review and a wait.
+- Claude asks about Auto-fix only when a pull request will stay open or others review it. Otherwise it stays off.
+- Claude opens a pull request with a command of its own, so the review gate no longer refuses the first try.
+
 ## 0.13.0
 
 - `/sdlc:setup` asks how a merge reaches your users and writes the answer into the project's `CLAUDE.md`. **Run it again in a project that is already set up.**
