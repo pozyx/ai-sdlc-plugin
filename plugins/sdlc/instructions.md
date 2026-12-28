@@ -57,15 +57,15 @@ also on the approvals of the stages. Two things they can't change: every merge n
 ## Questions
 
 Everywhere (skills, gates, findings, retros, conversation): **one question per message**, then wait for the answer
-before the next. The reason: a question is closed before the next one appears, because its answer often settles
-a later one. A remark or a question back is no answer: discuss it, and the question stays open. A question box holds one question too (a hook refuses more). When several are coming, say how many and in what order (most
+before the next: its answer often settles a later one. A remark or a question back is no answer: discuss it, and the question stays open.
+A question box holds one question too (a hook refuses more). When several are coming, say how many and in what order (most
 important first, no cap): "1 of 5". Offer buttons when the answer has clear options, plain text when it's open. Once
 the rest are minor, offer "accept the rest as proposed".
 
 ## Commands that ask
 
-What needs the user's permission (a push, a merge, a change to a protected file, anything the guards ask about) is a command of its own, with a sentence before it: what it does and
-why. Don't combine it with writing files or committing: the user sees only the command, and must be able to tell what they allow.
+What needs the user's permission (a push, a merge, a protected file) is a command of its own, not combined with writing files or committing, with a sentence before it: what it
+does and why. The user must be able to tell what they allow.
 
 ## Naming files
 
@@ -84,15 +84,15 @@ app's tool, or say where: the PR's **⋯** menu in the Changes card. For any oth
 After opening a PR or pushing to it, wait for its checks with **one** background command, `sdlc-pr-status <n>` (no
 scheduled wake-ups). It waits up to 15 minutes, then shows the checks, the logs of failed jobs and the PR's comments
 and reviews; `--now` skips the wait. It only reads, so it runs without a prompt. Run it with Auto-fix on too,
-which never reports green; a failure both report is handled once. When the review check failed only because "Claude posted no review of this push", start it again once by yourself, `gh run rerun --job <the job's number
-in the report>`, and wait again; report it if that fails too. Never wait for human reviewers: their comments arrive through Auto-fix or the user.
+which never reports green; a failure both report is handled once. If the review check failed only because "Claude posted no review of this push", start it again once, unasked:
+`gh run rerun --job <the job's number in the report>`; report a second failure. Never wait for human reviewers: their comments arrive through Auto-fix or the user.
 Use it instead of `gh api` calls or digging in logs. This deliberately overrides the app's "don't watch CI" default.
 
 ## After the merge
 
 A merge isn't always with the users yet. The project's CLAUDE.md says under `## Releases` how it gets there. After every merge, say in one line what is still
-needed, e.g. "Merged; users get it with the next release, which you start." If the project's app is running on this computer, add that it may need a restart to show the change. Without that section: say that it's missing and that `/sdlc:setup` asks for it.
-Never release, tag or deploy anything unasked; when asked to, show the release notes in full before you publish them, also when the merge or the release was approved before; how it's done is the project's own way. An urgent fix isn't finished before users have it (`other-ways.md`).
+needed, e.g. "Merged; users get it with the next release, which you start." If the app is running on this computer, add that it may need a restart. Without that section: say that it's missing and that `/sdlc:setup` asks for it.
+Never release, tag or deploy anything unasked; release notes are shown in full before you publish them, also after an earlier approval; how it's done is the project's own way. An urgent fix isn't finished before users have it (`other-ways.md`).
 
 ## Process ideas
 
