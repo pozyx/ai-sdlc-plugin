@@ -62,6 +62,11 @@ a later one. A remark or a question back is no answer: discuss it, and the quest
 important first, no cap): "1 of 5". Offer buttons when the answer has clear options, plain text when it's open. Once
 the rest are minor, offer "accept the rest as proposed".
 
+## Commands that ask
+
+What needs the user's permission (a push, a merge, a change to a protected file, anything the guards ask about) is a command of its own, with a sentence before it: what it does and
+why. Don't combine it with writing files or committing: the user sees only the command, and must be able to tell what they allow.
+
 ## Naming files
 
 Whenever you mention a file, give its path from the repo root, not just "the skill" or "that file". For a move, give
@@ -93,7 +98,7 @@ Never release, tag or deploy anything unasked; how it's done is the project's ow
 
 When something in the process gets in the way, or an idea to improve it comes up during any work, add one dated line
 to `docs/process-log.md` and carry on. The same for a remark the user makes about the process, marked with their name:
-nobody remembers it later. `/sdlc:retro` handles the lines later. Fix it now only if it blocks the work or
+nobody remembers it later. Tell the user in one line what you logged. `/sdlc:retro` handles the lines later. Fix it now only if it blocks the work or
 is unsafe.
 
 ## Context
