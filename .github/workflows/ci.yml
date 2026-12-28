@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 
-# A newer push to a PR cancels its older run. On main every merge keeps its own run, Mac job included.
+# A newer push to a PR cancels its older run. On main every merge keeps its own run.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -53,12 +53,13 @@ jobs:
       - name: Hook tests
         run: python3 plugins/sdlc/tests/test_hooks.py
 
-  # On a PR only when it brings a new version, since its merge is the release. A Mac machine can take very long to come, and GitHub
+  # On a PR only when it brings a new version, since its merge is the release; by hand always. Not on main: the PR has passed
+  # it, and a Mac there would only hold up the release. A Mac machine can take very long to come, and GitHub
   # cancels a job that waits too long (seen after about 15 minutes): run it again. So one job, and one Mac, for both Python versions:
   # the second runs also when the first failed, and either failure fails the job.
   hook-tests-mac:
     needs: version
-    if: github.event_name != 'pull_request' || needs.version.outputs.new == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.version.outputs.new == 'true')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -96,7 +97,8 @@ jobs:
         run: claude plugin validate .
 
   # The one CI check for the rule on `main` (`github.ciCheck` in .claude/sdlc.json). It must run even when a job above failed:
-  # a skipped required check counts as passed. The Mac job counts when there is a new version: no release without it.
+  # a skipped required check counts as passed. The Mac job counts when there is a new version, except on main, where it
+  # doesn't run: no merge of a new version without it.
   ci:
     needs: [version, hook-tests, hook-tests-mac, validate]
     if: always()
@@ -109,15 +111,19 @@ jobs:
           NEW_VERSION: ${{ needs.version.outputs.new }}
         run: |
           echo "Results: $RESULTS, Mac: $MAC, new version: $NEW_VERSION"
-          [ "$NEW_VERSION" = false ] || RESULTS="$RESULTS $MAC"
+          [ "$NEW_VERSION" = false ] || [ "$GITHUB_EVENT_NAME" = push ] || RESULTS="$RESULTS $MAC"
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
 
   # The merge of a new version tags it. The workflows that /sdlc:setup writes into projects load the plugin by this tag.
+  # It waits for `ci`, so for the Linux tests on main. The condition names the results itself: without `!cancelled()` GitHub skips this
+  # job, because a job further up (the Mac's) was skipped.
   release:
     needs: [version, ci]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.new == 'true'
+    if: >-
+      !cancelled() && needs.version.result == 'success' && needs.ci.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.new == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
