@@ -39,7 +39,7 @@ Say it this way, in the user's terms, before asking about one:
   agents read it. Committed, so the team shares it.
 - **Build and test commands:** the checks Claude runs. Without anything to build, the build command can be another check, such as a linter or a
   validation. After every turn that changed code, the Stop hook runs the
-  tests and won't let the turn end on red, so they should be quick. It stops them after 280 seconds; a project whose tests
+  tests and sends a red turn back to be fixed, so they should be quick. It stops them after 280 seconds; a project whose tests
   take over a minute or two gets a quicker command for that hook (`stopTests.command`), and verify still runs them all.
 - **Formatter:** runs on each file right after Claude edits it, so the code keeps the project's style.
 - **Code and test folders** (`paths.code`, `paths.tests`): which changes count as code, so the tests run and a review

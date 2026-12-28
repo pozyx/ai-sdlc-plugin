@@ -164,7 +164,7 @@ does the opposite: the guards ask or block until it is fixed.
 | `plugin_rules.py` | PostToolUse on file tools | Adds a rule from `rules/` the first time a conversation touches a matching file |
 | `phase_title.py` | UserPromptSubmit; PreToolUse on Skill; PostToolUse on work-item edits and every Bash command | Keeps the work item's phase for the session (`[build] #37 due-date-filter`), which the status line shows; in the desktop app, asks Claude to set the session title to it when it changes |
 | `code_changes.py` | PreToolUse, PostToolUse and PostToolUseFailure on Bash; PostToolUse on edits | Notes which session changed code, for the Stop hook |
-| `stop_tests.py` | Stop | Runs the tests when this session changed code since the last green run; a red run blocks the end of the turn. Tests that take over 280 seconds are stopped, and it says that nothing was checked. Another session in the same folder isn't held for it |
+| `stop_tests.py` | Stop | Runs the tests when this session changed code since the last green run; a red run sends the turn back, and again whenever the code has changed and is still red. If the same code is red twice (a test that has to stay red for now), the turn ends with a warning, and the tests run again only when the code changes. Tests that take over 280 seconds are stopped, and it says that nothing was checked. Another session in the same folder isn't held for it |
 
 **When a guard can't run** (no `python3`, one older than 3.9, a crash, a time-out), the call is blocked or asked about, not let
 through. That needs Claude Code 2.1.295 or newer; an older one lets the call through after a crash or a time-out.

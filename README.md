@@ -351,7 +351,7 @@ Start with `/sdlc:setup check`. It finds many of these by itself.
 | The plugin is enabled in the project but not installed | The settings came with the clone, the plugin didn't. Run the command under [Install](#install), "In a team" |
 | "This project isn't set up for it" at the start of a session | The project has no `.claude/sdlc.json`, here or on the default branch. Type `/sdlc:setup`, or ignore the line |
 | Every command is blocked or asked about | A guard can't run, so it lets nothing through. Check `python3 --version` (3.9 or newer), and that `.claude/sdlc.json` is valid JSON |
-| A turn doesn't end because of failing tests | That is on purpose. If they were failing before, tell Claude; if it's the wrong command, change `commands.test` |
+| A turn goes on because of failing tests | That is on purpose: Claude should fix them. If a test has to stay red for now, tell Claude: the turn ends after a second red run of the same code, with a warning. If it's the wrong command, change `commands.test` |
 | The tests "took longer than 280 s", or every turn takes long | They run at the end of each turn that changed code. Set a quicker `stopTests.command` |
 | `gh pr create` is refused | No review covers the newest changes. Ask Claude to review the branch, then to open the pull request again |
 | `claude-review` fails with "Claude Code is not installed on this repository" | Allow the repository in the [Claude GitHub app](https://github.com/apps/claude): **Configure**, then **Repository access** |

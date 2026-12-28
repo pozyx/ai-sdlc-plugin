@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stop hook: Claude may not finish a turn while the project's tests are red.
+"""Stop hook: Claude may not finish a turn on red tests without having tried to fix them.
 
 When Claude tries to stop, run the profile's `commands.test`. If it fails, answer {"decision": "block", "reason": ...}:
 Claude can't stop and gets the failures as its next instruction. No test command in the profile: the hook does nothing
@@ -17,8 +17,12 @@ Claude can't stop and gets the failures as its next instruction. No test command
 - After LIMIT seconds the tests are stopped, before Claude Code would stop this hook without a word. Claude is told once
   and must run them itself; after that the user sees a warning, and the same code isn't tried again.
 - Without git there is no stamp: the tests run after every turn that edited code.
-- Loop guard (deliberate): keep blocking even when stop_hook_active is true. Claude Code's own cap ends it after
-  8 blocks in a row (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP). A profile it can't read blocks once, to say so.
+- Red blocks again only when the code has changed since the last block, also when stop_hook_active is true; Claude Code's own cap
+  ends that after 8 blocks in a row (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP). The same code red a second time (a test that has to
+  stay red for now, or can't pass here) ends the turn with a warning the user sees, and until the code changes the later turns
+  get that warning without another run. RED keeps this per session, in the checkout's git folder. Without git, a block is
+  followed by the warning. The gates don't loosen: /sdlc:verify and the PR need green tests.
+- A profile it can't read blocks once, to say so.
 """
 from __future__ import annotations
 
@@ -37,6 +41,7 @@ from code_changes import watched, watched_files  # noqa: E402
 from worktree import work_root  # noqa: E402
 
 STAMP = "sdlc-last-green"
+RED = "sdlc-last-red"  # {session: [the code that was red, whether a turn has ended on it]}
 TOO_SLOW = "sdlc-tests-too-slow"  # the code whose tests ran out of time
 MAX_REASON = 4000
 LIMIT = float(os.environ.get("SDLC_STOP_LIMIT") or 280)  # below the 300 s in hooks.json; the variable is for the tests
@@ -63,6 +68,29 @@ def summary(output: str, pattern: str | None) -> str:
     keep = [line.rstrip() for line in lines if regex and regex.search(line)]
     text = "\n".join(dict.fromkeys(keep)) or "\n".join(lines[-40:])
     return text[:MAX_REASON]
+
+
+def red_before(path: str | None, session: str) -> tuple[str, bool]:
+    """(the code this session was last blocked for, whether a turn has ended on it with the warning)."""
+    try:
+        with open(path or "", encoding="utf-8") as f:
+            code, ended = json.load(f)[session]
+        return str(code), bool(ended)
+    except (OSError, ValueError, KeyError, TypeError):
+        return "", False
+
+
+def note_red(path: str | None, session: str, current: str, ended: bool) -> None:
+    """Remember it for this session; what others were blocked for is kept only for the same code."""
+    if not path:
+        return
+    try:
+        with open(path, encoding="utf-8") as f:
+            notes = {k: v for k, v in json.load(f).items() if v[0] == current}
+    except (OSError, ValueError, AttributeError, TypeError, KeyError, IndexError):
+        notes = {}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({**notes, session: [current, ended]}, f)
 
 
 def block(reason: str) -> None:
@@ -141,6 +169,7 @@ def main() -> int:
     git_dir = cfg.git(root, "rev-parse", "--absolute-git-dir")
     stamp = os.path.join(git_dir, STAMP) if git_dir else None
     late = os.path.join(git_dir, TOO_SLOW) if git_dir else None
+    red = os.path.join(git_dir, RED) if git_dir else None
     current = code_hash(root, patterns, include) if git_dir else ""
     session = event.get("session_id") or ""
     if stamp and os.path.exists(stamp):
@@ -151,6 +180,10 @@ def main() -> int:
     if not code_changes.changed(session, root):
         return 0
 
+    red_code, ended = red_before(red, session)
+    if ended and red_code == current:
+        warn(f"stop_tests: `{command}` is still red. The code hasn't changed since, so the tests weren't run again.")
+        return 0
     if late and os.path.exists(late):
         with open(late, encoding="utf-8") as f:
             if f.read().strip() == current:
@@ -167,9 +200,14 @@ def main() -> int:
         code_changes.passed(session, root)
         return 0
 
-    again = " (still failing after a previous block)" if event.get("stop_hook_active") else ""
-    block(f"stop_tests: `{command}` is red{again}. Fix it before finishing, or tell the user why it can't be fixed "
-          f"now.\n\n{summary(output, failure_lines)}")
+    if red_code == current if red else event.get("stop_hook_active"):
+        note_red(red, session, current, True)
+        warn(f"stop_tests: `{command}` is still red, and the turn ended on it. Nothing is verified until it passes.\n\n"
+             f"{summary(output, failure_lines)}")
+        return 0
+    note_red(red, session, current, False)
+    block(f"stop_tests: `{command}` is red. Fix it before finishing. If it can't or mustn't be fixed now, tell the user which tests "
+          f"are red and why; the turn can then end.\n\n{summary(output, failure_lines)}")
     return 0
 
 

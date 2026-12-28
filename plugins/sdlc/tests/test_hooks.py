@@ -801,7 +801,7 @@ def own_change_cases():
 
     def held(sid):
         out = run("stop_tests.py", event(sid), repo).stdout
-        return bool(out.strip()) and json.loads(out)["decision"] == "block"
+        return bool(out.strip()) and json.loads(out).get("decision") == "block"
 
     def edit(sid, rel, tool="Edit", **more):
         run("code_changes.py", event(sid, hook_event_name="PostToolUse", tool_name=tool,

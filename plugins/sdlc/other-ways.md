@@ -83,7 +83,7 @@ By a new PR, never by rewriting `<default>`. It gets a code review, the checks a
 
 The user stops for now and wants to come back.
 
-1. Commit what is there, as it is ("paused" in the message; red tests are fine to commit). The Stop hook holds a turn that ends on red tests: then leave the
+1. Commit what is there, as it is ("paused" in the message; red tests are fine to commit). The Stop hook sends a turn on red tests back: so leave the
    failing tests out of the run in the way the test tool offers (skip, with "paused #<n>"), commit that too ("paused #<n>" in the message), and list them in the comment below.
 2. Ask, then push the branch, so that nothing exists on one computer only.
 3. A comment on the issue: where the work stands, what comes next, why it stopped. The issue stays open.
@@ -91,7 +91,7 @@ The user stops for now and wants to come back.
 
 **Coming back** ("continue #<n>"): find the branch and read that comment. If `<default>` moved on, merge it into the branch and check whether the approved files still
 fit; a file that doesn't goes back to `Status: draft` ("A late change reopens" in `rules/work-items.md`). Only when the build goes on, after any new approval, take out every
-skip marked "paused #<n>": they mustn't hide a failing test, but a turn that waits for an approval can't end on red ones. A draft PR is marked ready when the work is.
+skip marked "paused #<n>": they mustn't hide a failing test, but a turn that waits for an approval shouldn't end on red ones. A draft PR is marked ready when the work is.
 
 ## Dropping an item
 
