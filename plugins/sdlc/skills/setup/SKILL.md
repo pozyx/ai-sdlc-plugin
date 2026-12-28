@@ -29,6 +29,8 @@ a newer plugin version needs.
   the question. A file shown for approval gets a line per key or rule group under it, not just the JSON.
 - **First read `${CLAUDE_PLUGIN_ROOT}/instructions.md`** if its text isn't in this conversation: in a project without a profile
   the hooks don't add it. Where it says CLAUDE_PLUGIN_ROOT, that is the folder it is in. From the profile's first write on, the guards are active too.
+- **Drafts** go in the scratchpad under a plain file name: `claude.yml`, not `…/.github/workflows/claude.yml`; `sdlc.json`, not `…/.claude/sdlc.json`. The guard goes by the path and would
+  ask for the draft too, although nothing in the project changes. With a plain name only the real write asks.
 - Never open, list or name what is inside a sealed path. Never handle a secret: a token goes from the user to GitHub.
 - `<default>` is the repo's default branch (the session context names it).
 
