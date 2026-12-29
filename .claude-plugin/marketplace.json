@@ -10,7 +10,7 @@
     {
       "name": "sdlc",
       "source": "./plugins/sdlc",
-      "description": "An AI-assisted SDLC: intent, spec, plan, tests first, build, verify and review, with gates approved in chat, guard hooks, a review gate before PRs, and a retro."
+      "description": "Takes work from a GitHub issue to a merged pull request in small stages that you approve: intent, spec, plan, tests first, build, verify, review. With guards against accidents and a retro that improves the process."
     }
   ]
 }

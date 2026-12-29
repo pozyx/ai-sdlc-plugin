@@ -3,6 +3,15 @@
 What changes for people who use the plugin. The version is the one in `plugins/sdlc/.claude-plugin/plugin.json`; from 0.10.0 on, each has a
 [release](https://github.com/pozyx/ai-sdlc-plugin/releases). How to update: [README](README.md#update).
 
+## 1.0.0
+
+The first stable version. **In a project set up with 0.15 you don't have to change anything.**
+
+Fixed:
+
+- `/sdlc:setup remove` also takes out the name on your approvals, the git setting `sdlc.approver`. Before, it stayed behind. The setting is per clone, so each teammate removes it in their own:
+  `git config --local --unset sdlc.approver`.
+
 ## 0.15.1
 
 - `/sdlc:setup` asks once before it changes a workflow. Before, preparing the draft could ask too, although nothing in the project was touched.
