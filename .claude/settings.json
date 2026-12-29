@@ -31,6 +31,7 @@
       "Bash(gh pr merge *)",
       "Bash(gh api *)",
       "Bash(gh repo create *)",
+      "Bash(gh repo new *)",
       "Bash(gh repo delete *)",
       "Bash(gh repo edit *)",
       "Bash(gh repo rename *)",

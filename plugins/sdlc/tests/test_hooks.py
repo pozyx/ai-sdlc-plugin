@@ -2053,6 +2053,7 @@ def setup_text_cases():
     stopped = [c for c in used if any(c.startswith(rule.rstrip("* ")) for rule in ask)]
     yield "gh repo view" in used and not stopped, f"      Setup its own ask rules don't stop what the skills read {stopped or ''}"
     yield "gh repo view *" in allow and "gh api *" in ask and "gh run rerun --job *" in allow, "      Setup reading a repo is allowed, gh api asks"
+    yield {"gh repo create *", "gh repo new *"} <= set(ask), "      Setup creating a repo asks, also by its alias"
     own = os.path.join(PLUGIN, "..", "..", ".claude", "settings.json")  # in the plugin's own repo
     rules = json.loads(_text(own) or "{}").get("permissions", {}).get("ask", [])
     yield not os.path.exists(own) or {r[5:-1] for r in rules} == set(ask), "      Setup this repo has the same ask rules"
