@@ -1,6 +1,6 @@
 # AI SDLC: a development process for Claude Code
 
-AI SDLC is a plugin for [Claude Code](https://code.claude.com). It takes each piece of work from a GitHub issue to a merged pull request in small stages, and you approve every stage
+AI SDLC is a plugin for [Claude Code](https://code.claude.com). SDLC stands for software development life cycle. The plugin takes each piece of work from a GitHub issue to a merged pull request in small stages, and you approve every stage
 before the next one starts. Inside Claude Code the plugin is called `sdlc`, so its commands start with `/sdlc:`. `ai-sdlc` is the marketplace it is installed from.
 
 - **You decide, Claude writes.** What to build, how it should behave and how it gets built are short files in your repository. You read them before there is any code.
@@ -10,8 +10,6 @@ before the next one starts. Inside Claude Code the plugin is called `sdlc`, so i
 - **It improves itself:** a retro looks at how the work went and suggests what to change in the process.
 
 It suits one person or a small team who want Claude to do most of the work and still want to know what gets merged. For throwaway code it is too much.
-
-> **Not 1.0 yet.** It works and is in use. Commands and settings may still change until then.
 
 **Contents:** [What you need](#what-you-need) · [Install](#install) · [Quick start](#quick-start) · [One piece of work, start to finish](#one-piece-of-work-start-to-finish) ·
 [Not everything takes the full way](#not-everything-takes-the-full-way) · [Commands](#commands) · [Settings](#settings) · [Alone or in a team](#alone-or-in-a-team) ·
@@ -317,7 +315,11 @@ New versions don't arrive by themselves. If you want that, type `/plugin`, open 
 ## Remove
 
 **From a project:** type `/sdlc:setup remove` while the plugin is still installed. It lists what setup added, says what goes and what stays, and opens a pull request. Your documents
-and work items stay.
+and work items stay. The name on your approvals is a git setting in each clone, so after the merge each teammate takes it out in their own:
+
+```bash
+git config --local --unset sdlc.approver
+```
 
 **From your computer,** after that pull request is merged and pulled:
 
@@ -325,7 +327,7 @@ and work items stay.
 claude plugin uninstall sdlc@ai-sdlc
 ```
 
-If you installed it for one project only, add `--scope project`. Uninstalling alone isn't enough for a project that was set up: its workflows would go on running, and your default
+If you installed it for one project only, or with the team command, add `--scope project`. Uninstalling alone isn't enough for a project that was set up: its workflows would go on running, and your default
 branch would still require their checks.
 
 ## Make it your own

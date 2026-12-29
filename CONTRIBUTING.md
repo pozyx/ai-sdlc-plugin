@@ -6,7 +6,7 @@ is public: leave out names, code, paths and links from your project.
 ## A change
 
 1. For anything bigger than a small fix, open an issue first, so that nobody works for nothing.
-2. Fork the repository and make a branch.
+2. Fork the repository and make a branch. You don't need the process or a `docs/work/` folder for a contribution.
 3. Try your copy: `claude --plugin-dir <path to your clone>/plugins/sdlc` in a project of yours.
 4. Run the checks:
 
@@ -16,7 +16,7 @@ is public: leave out names, code, paths and links from your project.
    claude plugin validate .
    ```
 
-5. Open a PR. Say what changes, why, and how you checked it. Leave `version` alone; it is raised when the change is released.
+5. Open a PR. Say what changes, why, and how you checked it. Leave `version` and `CHANGELOG.md` alone: the maintainer raises the version and writes the entry at the release.
 
 PRs from forks get no automatic review by Claude, because GitHub gives them no secrets. The maintainer reviews them.
 
