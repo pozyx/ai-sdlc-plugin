@@ -207,7 +207,7 @@ Merge into it:
   `Bash(sdlc-retro-gather)`, `Bash(sdlc-retro-gather *)`. Each profile command as `Bash(<command>)` and
   `Bash(<command> *)`; a format command up to its first `{`, e.g. `Bash(dotnet format *)`.
 - `permissions.ask`: `Bash(git push *)`, `Bash(gh pr merge *)`, `Bash(gh api *)`, and the `gh repo` commands that change something:
-  `Bash(gh repo create *)`, `Bash(gh repo delete *)`, `Bash(gh repo edit *)`, `Bash(gh repo rename *)`, `Bash(gh repo archive *)`, `Bash(gh repo unarchive *)`,
+  `Bash(gh repo create *)`, `Bash(gh repo new *)`, `Bash(gh repo delete *)`, `Bash(gh repo edit *)`, `Bash(gh repo rename *)`, `Bash(gh repo archive *)`, `Bash(gh repo unarchive *)`,
   `Bash(gh repo fork *)`, `Bash(gh repo sync *)`, `Bash(gh repo deploy-key *)`, `Bash(gh repo autolink *)`. An older setup wrote `Bash(gh repo *)`, which also stops the plugin's own `gh repo view` (an ask rule
   wins over an allow rule): replace it with these.
 - `permissions.deny`: `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(git reset --hard *)`, `Bash(rm -rf *)`,
