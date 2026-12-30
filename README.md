@@ -11,6 +11,9 @@ before the next one starts. Inside Claude Code the plugin is called `sdlc`, so i
 
 It suits one person or a small team who want Claude to do most of the work and still want to know what gets merged. For throwaway code it is too much.
 
+**New to this way of working?** The article [From Idea to Merge: A Practical SDLC with Claude Code and GitHub](https://martinpozor.substack.com/p/from-idea-to-merge) explains why the process looks like this and
+follows one real feature through every stage.
+
 **Contents:** [What you need](#what-you-need) · [Install](#install) · [Quick start](#quick-start) · [One piece of work, start to finish](#one-piece-of-work-start-to-finish) ·
 [Not everything takes the full way](#not-everything-takes-the-full-way) · [Commands](#commands) · [Settings](#settings) · [Alone or in a team](#alone-or-in-a-team) ·
 [From the merge to your users](#from-the-merge-to-your-users) ·
