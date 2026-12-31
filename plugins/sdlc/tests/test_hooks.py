@@ -1853,21 +1853,28 @@ def protected_name_cases():
 
 
 def interrupted_stop_cases():
-    """When Claude Code stops the hook, the tests it started stop too."""
-    marker = os.path.join(BASE, "still-running")
-    root = make_repo("stop-killed", {"commands": {"test": f"echo x > {marker}.on; sleep 3; echo x > {marker}"}})
-    write(root, "a.py", "a")
-    hook = subprocess.Popen(["sh", os.path.join(HOOKS, "run.sh"), "stop_tests.py"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, env={**ENV, "CLAUDE_PROJECT_DIR": root})
-    hook.stdin.write(json.dumps({"cwd": root}).encode())
-    hook.stdin.close()
-    until = time.time() + 20
-    while not os.path.exists(f"{marker}.on") and time.time() < until:
-        time.sleep(0.1)
-    hook.terminate()
-    hook.wait(timeout=10)
-    time.sleep(4)
-    yield os.path.exists(f"{marker}.on") and not os.path.exists(marker), "      Stop  hook stopped from outside: its tests stop too"
+    """When Claude Code stops the hook, the tests it started stop too, also when they are only just starting."""
+    slow = os.path.join(BASE, "slow-start")  # Python loads this file by itself: the hook gets hold of its tests a second after they started
+    write(slow, "sitecustomize.py", "import subprocess, time\nstart = subprocess.Popen._execute_child\n"
+          "def late(self, args, *rest):\n    start(self, args, *rest)\n    if 'still-running' in str(args):\n        time.sleep(1)\n"
+          "subprocess.Popen._execute_child = late\n")
+    for name, env in (("", {}), (" while they start", {"PYTHONPATH": slow})):
+        marker = os.path.join(BASE, f"still-running{len(env)}")
+        root = make_repo(f"stop-killed{len(env)}", {"commands": {"test": f"echo x > {marker}.on; sleep 3; echo x > {marker}"}})
+        write(root, "a.py", "a")
+        hook = subprocess.Popen(["sh", os.path.join(HOOKS, "run.sh"), "stop_tests.py"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, env={**ENV, "CLAUDE_PROJECT_DIR": root, **env})
+        hook.stdin.write(json.dumps({"cwd": root}).encode())
+        hook.stdin.close()
+        until = time.time() + 20
+        while not os.path.exists(f"{marker}.on") and time.time() < until:
+            time.sleep(0.1)
+        hook.terminate()
+        hook.wait(timeout=10)
+        time.sleep(4)
+        started, survived = os.path.exists(f"{marker}.on"), os.path.exists(marker)
+        yield started and not survived, f"      Stop  hook stopped from outside{name}: its tests stop too" + \
+            ("" if started and not survived else " (they went on)" if survived else " (they never started)")
 
 
 def spelling_cases():
