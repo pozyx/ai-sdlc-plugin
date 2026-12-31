@@ -1856,7 +1856,7 @@ def interrupted_stop_cases():
     """When Claude Code stops the hook, the tests it started stop too, also when they are only just starting."""
     slow = os.path.join(BASE, "slow-start")  # Python loads this file by itself: the hook gets hold of its tests a second after they started
     write(slow, "sitecustomize.py", "import subprocess, time\nstart = subprocess.Popen._execute_child\n"
-          "def late(self, args, *rest):\n    start(self, args, *rest)\n    if 'still-running' in str(args):\n        time.sleep(1)\n"
+          "def late(self, args, *rest):\n    start(self, args, *rest)\n    if 'still-running' in str(args):\n        open(__file__ + '.used', 'w').close()\n        time.sleep(1)\n"
           "subprocess.Popen._execute_child = late\n")
     for name, env in (("", {}), (" while they start", {"PYTHONPATH": slow})):
         marker = os.path.join(BASE, f"still-running{len(env)}")
@@ -1873,8 +1873,9 @@ def interrupted_stop_cases():
         hook.wait(timeout=10)
         time.sleep(4)
         started, survived = os.path.exists(f"{marker}.on"), os.path.exists(marker)
-        yield started and not survived, f"      Stop  hook stopped from outside{name}: its tests stop too" + \
-            ("" if started and not survived else " (they went on)" if survived else " (they never started)")
+        wrong = "they went on" if survived else "they never started" if not started else \
+            "the slow start wasn't used" if env and not os.path.exists(os.path.join(slow, "sitecustomize.py.used")) else ""
+        yield not wrong, f"      Stop  hook stopped from outside{name}: its tests stop too" + (f" ({wrong})" if wrong else "")
 
 
 def spelling_cases():
