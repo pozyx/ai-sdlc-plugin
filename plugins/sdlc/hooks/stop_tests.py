@@ -99,7 +99,7 @@ def block(reason: str) -> None:
 
 def run_tests(command: str, root: str) -> tuple[int | None, str]:
     """(exit code, output); the exit code is None when the time was up. Output that isn't UTF-8 is read as far as it goes."""
-    process = None
+    process, asked_to_stop = None, False
 
     def kill() -> None:
         try:
@@ -111,8 +111,11 @@ def run_tests(command: str, root: str) -> tuple[int | None, str]:
             pass
 
     def stopped(*_) -> None:  # this hook is stopped (the user interrupts, the session ends): the tests go too
-        kill()
-        sys.exit(1)
+        nonlocal asked_to_stop
+        asked_to_stop = True
+        if process:  # else they are just being started and can't be stopped yet: done below, as soon as they can
+            kill()
+            sys.exit(1)
 
     # Before the tests start: run.sh's shell starts this hook with SIGINT and SIGQUIT ignored, and a command would inherit
     # that. A signal with a handler is back at its default in the command.
@@ -122,6 +125,8 @@ def run_tests(command: str, root: str) -> tuple[int | None, str]:
     # A session of its own, so that a time-out also stops what the command started.
     process = subprocess.Popen(command, shell=True, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, start_new_session=True)
+    if asked_to_stop:
+        stopped()
     try:
         output, _ = process.communicate(timeout=LIMIT)
         code = process.returncode

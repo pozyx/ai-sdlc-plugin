@@ -3,6 +3,13 @@
 What changes for people who use the plugin. The version is the one in `plugins/sdlc/.claude-plugin/plugin.json`; from 0.10.0 on, each has a
 [release](https://github.com/pozyx/ai-sdlc-plugin/releases). How to update: [README](README.md#update).
 
+## 1.0.2
+
+Fixed:
+
+- When you interrupt Claude while it checks the tests at the end of a turn, the tests always stop too. Before, if the interruption came in the very moment they were starting, they
+  went on in the background until they were done.
+
 ## 1.0.1
 
 **Run `/sdlc:setup` again in a project that is already set up** to get the new rule.
